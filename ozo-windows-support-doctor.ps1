@@ -51,12 +51,14 @@ Class OZOWSDMain {
         # Determine if the configuation is valid
         If ($this.ValidateConfiguration() -And $this.ValidateEnvironment()) {
             # Call the support methods
+            $this.CheckDiskFreeSpace()
             $this.SFCScanNow()
             $this.DismRestoreHealth()
             $this.FlushDNS()
             $this.CycleNICs()
             $this.RefreshGroupPolicy()
             $this.WindowsUpdates()
+            $this.CheckPendingReboot()
         }
         # Log a process end message
         $this.ozoLogger.Write("Finished OZO Windows Support Doctor.","Information")
@@ -116,6 +118,26 @@ Class OZOWSDMain {
         } Catch {
             # Failure
             $this.ozoLogger.Write("Unable to repair Windows (DISM).","Warning")
+        }
+    }
+    # Disk free space check method
+    Hidden [Void] CheckDiskFreeSpace() {
+        # Iterate through local fixed disks
+        ForEach ($disk in (Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DriveType = 3")) {
+            # Calculate free space in gigabytes
+            [Decimal] $freeSpaceGB = [Math]::Round(($disk.FreeSpace / 1GB),2)
+            # Calculate total space in gigabytes
+            [Decimal] $totalSpaceGB = [Math]::Round(($disk.Size / 1GB),2)
+            # Calculate free space percentage
+            [Decimal] $freeSpacePercent = [Math]::Round((($disk.FreeSpace / $disk.Size) * 100),2)
+            # Determine if free space is less than 10 percent
+            If ($freeSpacePercent -lt 10) {
+                # Free space is less than 10 percent
+                $this.ozoLogger.Write(("Drive " + $disk.DeviceID + " has low free space: " + $freeSpaceGB + " GB free of " + $totalSpaceGB + " GB (" + $freeSpacePercent + "%)."),"Warning")
+            } Else {
+                # Free space is at least 10 percent
+                $this.ozoLogger.Write(("Drive " + $disk.DeviceID + " has " + $freeSpaceGB + " GB free of " + $totalSpaceGB + " GB (" + $freeSpacePercent + "%)."),"Information")
+            }
         }
     }
     # Flush DNS cache method
@@ -212,6 +234,41 @@ Class OZOWSDMain {
             }
         } Else {
             $this.ozoLogger.Write("Unable to reach the Windows Updates catalog.","Warning")
+        }
+    }
+    # Pending reboot detection method
+    Hidden [Void] CheckPendingReboot() {
+        # Control variable
+        [Boolean] $pendingReboot = $false
+        # Determine if Component Based Servicing indicates a pending reboot
+        If (Test-Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending") {
+            # Component Based Servicing indicates a pending reboot
+            $pendingReboot = $true
+        }
+        # Determine if Windows Update indicates a pending reboot
+        If (Test-Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired") {
+            # Windows Update indicates a pending reboot
+            $pendingReboot = $true
+        }
+        # Try to determine if pending file rename operations exist
+        Try {
+            # Get the Session Manager registry properties
+            $sessionManager = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager" -Name "PendingFileRenameOperations" -ErrorAction Stop
+            # Determine if pending file rename operations exist
+            If ($null -ne $sessionManager.PendingFileRenameOperations) {
+                # Pending file rename operations exist
+                $pendingReboot = $true
+            }
+        } Catch {
+            # Pending file rename operations do not exist
+        }
+        # Determine if a pending reboot was detected
+        If ($pendingReboot -eq $true) {
+            # Pending reboot was detected
+            $this.ozoLogger.Write("Detected a pending reboot.","Warning")
+        } Else {
+            # Pending reboot was not detected
+            $this.ozoLogger.Write("No pending reboot detected.","Information")
         }
     }
     # Rebooot method
