@@ -14,10 +14,10 @@ only what's specific to this script.
   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1`.
   From an agent's Bash tool:
   `env -u PSModulePath powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Tests\Invoke-UnitTests.ps1'`.
-  182 tests (File 17, Functions 108, Script 57), all pass, exit 0, about
-  4 minutes (Script.Tests starts about 60 child `powershell.exe` runs).
-  **Verified** 2026-12-12 (Pshelly, 5.1.26100.9818, Pester 6.2.0), after
-  Contesta's audit findings and D7. The suite is 5.1 only; PowerShell 7 is
+  183 tests (File 17, Functions 109, Script 57), all pass, exit 0, about
+  3-4 minutes (Script.Tests starts about 60 child `powershell.exe` runs).
+  **Verified** 2026-12-13 (Pshelly, 5.1.26100.9818, Pester 6.2.0), after
+  Contesta's second audit (`reviews/contesta-audit-2-2026-12-13.md`). The suite is 5.1 only; PowerShell 7 is
   covered only by F2 (the script parses there) and the lint run.
 - **Mutants** (Contesta's driver and IDs, `%TEMP%\contesta-wsd\tools\`;
   Pshelly's re-check 2026-12-12 ran each mutant in its own repo copy and
@@ -25,7 +25,12 @@ only what's specific to this script.
   M62, M64-M72 and new P1-P8 (R2-L1 location, link and fail-closed paths,
   import by path, the domain-query failure, DISM Failed with a restart, the
   signal list's separator) all killed; only M59 survives (see "Known gaps"
-  under Test design). **Verified** 2026-12-13.
+  under Test design). **Verified** 2026-12-13. After Contesta's second
+  audit (Pshelly, 2026-12-13, Functions.Tests in a repo copy and child
+  `powershell.exe` per mutant, `%TEMP%\pshelly-wsd3\`): C14 (no "not
+  installed" branch) killed by IM2, C12 (stop at the first link) by LK5, C2
+  (skip a missing folder) still by LK4, and with Get-OZOReparsePoint removed
+  LK4 fails too (it used to pass); M00 109/109.
 - **Old-code check:** `-ScriptPath <copy>` runs only `Script.Tests.ps1`
   against another version. Against v1.0.0
   (`git show v1.0.0:ozo-windows-support-doctor.ps1`) and the pre-fix
@@ -133,7 +138,14 @@ From `Save-Module` into an empty temp folder, never imported, folder deleted
 - `Tests/Unit/Functions.Tests.ps1`: functions loaded by AST, strict mode,
   fail-closed mocks for every state-changing command in the outer
   `BeforeAll`; `Invoke-CimMethod` mocks need `-RemoveParameterType InputObject`
-  because its `InputObject` is typed `CimInstance`.
+  because its `InputObject` is typed `CimInstance`. MS4 and LK1-LK5 build
+  junctions under TestDrive (`%TEMP%`); its `BeforeAll` runs the real
+  Get-OZOReparsePoint on the TestDrive root and, if `%TEMP%` is reached
+  through a link or junction, they skip with the reason rather than fail
+  misleadingly. The seven `What if:` lines a run prints (RP2, NA5, IU1,
+  RC3) can't be suppressed: `ShouldProcess` writes them straight to the host
+  UI, past every redirection including `*>$null` (checked on 5.1); RC3 sets
+  a stand-in `$env:COMPUTERNAME` so the record doesn't name the real host.
 - `Tests/Unit/Script.Tests.ps1`: real `powershell.exe -File` runs of a sandbox
   copy with the stub block from `Tests/Support/OZOTestSupport.ps1` inserted
   before `# MAIN` (or before `# Create a Main object` in v1.0.0). The fake

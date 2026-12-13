@@ -40,6 +40,14 @@ Describe "ozo-windows-support-doctor functions" {
         Mock Install-WindowsUpdate { throw "Test guard: Install-WindowsUpdate." }
         Mock Start-Sleep { throw "Test guard: Start-Sleep." }
         Mock Get-OZOUpdateRebootRequired { throw "Test guard: Get-OZOUpdateRebootRequired." }
+        # The links or junctions in TestDrive's own path, such as a redirected %TEMP%; the tests that build junctions under TestDrive skip when there are any, as they can't tell those from their own
+        $script:TestDriveLink = @()
+        # Determine if the function exists (it doesn't in older versions of the script, whose LK tests then fail on their own)
+        If ($null -ne (Get-Command -Name Get-OZOReparsePoint -CommandType Function -ErrorAction SilentlyContinue)) {
+            # Function exists; find the links or junctions
+            $script:TestDriveLink = @(Get-OZOReparsePoint -Path (Get-OZOTestDriveRoot))
+        }
+        $script:TestDriveLinkReason = "TestDrive (" + (Get-OZOTestDriveRoot) + ") is reached through a link or junction (" + ($script:TestDriveLink -join "; ") + "), which this test can't tell from the junctions it creates"
     }
     BeforeEach {
         $global:OZOLog = [System.Collections.Generic.List[String]]::new()
@@ -397,6 +405,7 @@ Describe "ozo-windows-support-doctor functions" {
             @($Failures | ForEach-Object { (Split-Path -Path $_.Path -Leaf) + "=" + $_.Detail } | Sort-Object) | Should -Be @("planted.ps1=Status NotSigned; signer none; timestamped False", "PSWindowsUpdate.Format.ps1xml=Missing")
         }
         It "MS4 fails a junction inside the module folder" {
+            If ($script:TestDriveLink.Count -gt 0) { Set-ItResult -Skipped -Because $script:TestDriveLinkReason }
             $Target = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath ("elsewhere-" + [Guid]::NewGuid().ToString("N"))
             $null = New-Item -ItemType Directory -Path $Target
             $null = New-Item -ItemType Junction -Path (Join-Path -Path $script:Folder -ChildPath "en-US") -Value $Target
@@ -430,20 +439,48 @@ Describe "ozo-windows-support-doctor functions" {
             $null = New-Item -ItemType Directory -Path (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")
         }
         It "LK1 returns nothing for an ordinary folder and ordinary parents" {
+            If ($script:TestDriveLink.Count -gt 0) { Set-ItResult -Skipped -Because $script:TestDriveLinkReason }
             @(Get-OZOReparsePoint -Path (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")) | Should -BeNullOrEmpty
         }
         It "LK2 returns the folder itself when it is a junction" {
+            If ($script:TestDriveLink.Count -gt 0) { Set-ItResult -Skipped -Because $script:TestDriveLinkReason }
             $Link = Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\9.9.9.9"
             $null = New-Item -ItemType Junction -Path $Link -Value (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")
             @(Get-OZOReparsePoint -Path $Link) | Should -Be @($Link)
         }
         It "LK3 returns a parent that is a junction, for a folder reached through it" {
+            If ($script:TestDriveLink.Count -gt 0) { Set-ItResult -Skipped -Because $script:TestDriveLinkReason }
             $Link = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath ("link-" + [Guid]::NewGuid().ToString("N"))
             $null = New-Item -ItemType Junction -Path $Link -Value $script:Real
             @(Get-OZOReparsePoint -Path (Join-Path -Path $Link -ChildPath "PSWindowsUpdate\2.2.1.5")) | Should -Be @($Link)
         }
-        It "LK4 throws for a folder that doesn't exist, so the caller fails closed" {
-            { Get-OZOReparsePoint -Path (Join-Path -Path $script:Real -ChildPath "missing") } | Should -Throw
+        It "LK4 throws an I/O error for a folder that doesn't exist, so the caller fails closed" {
+            # Caught the way Import-OZOPSWindowsUpdate catches it; the exception type is checked, not the message, which Windows localises
+            $Thrown = $null
+            Try {
+                $null = Get-OZOReparsePoint -Path (Join-Path -Path $script:Real -ChildPath "missing")
+            } Catch {
+                $Thrown = $_
+            }
+            $Thrown | Should -Not -BeNullOrEmpty -Because "a folder that can't be read must stop the check"
+            # GetAttributes raises DirectoryNotFoundException or FileNotFoundException (both IOException), wrapped in MethodInvocationException; a missing function would raise CommandNotFoundException instead
+            $Chain = [System.Collections.Generic.List[String]]::new()
+            $IOFound = $false
+            $Exception = $Thrown.Exception
+            While ($null -ne $Exception) {
+                $Chain.Add($Exception.GetType().FullName)
+                If ($Exception -is [System.IO.IOException]) { $IOFound = $true }
+                $Exception = $Exception.InnerException
+            }
+            $IOFound | Should -BeTrue -Because ("the exception chain should hold a System.IO.IOException, but holds " + ($Chain -join " > "))
+        }
+        It "LK5 returns both the folder and a parent when both are junctions, folder first" {
+            If ($script:TestDriveLink.Count -gt 0) { Set-ItResult -Skipped -Because $script:TestDriveLinkReason }
+            $Parent = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath ("link-" + [Guid]::NewGuid().ToString("N"))
+            $null = New-Item -ItemType Junction -Path $Parent -Value $script:Real
+            $null = New-Item -ItemType Junction -Path (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\9.9.9.9") -Value (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")
+            $Folder = Join-Path -Path $Parent -ChildPath "PSWindowsUpdate\9.9.9.9"
+            @(Get-OZOReparsePoint -Path $Folder) | Should -Be @($Folder, $Parent)
         }
     }
 
@@ -475,7 +512,8 @@ Describe "ozo-windows-support-doctor functions" {
             $global:OZOModules = @([PSCustomObject]@{ Name = "PSWindowsUpdate"; Version = [Version]"2.2.0.3"; ModuleBase = "C:\x" })
             $Result = Import-OZOPSWindowsUpdate
             $Result.Imported | Should -BeFalse
-            $Result.Reason | Should -Match "PSWindowsUpdate 2\.2\.1\.5 isn't installed.*Install-Module -Name PSWindowsUpdate -RequiredVersion 2\.2\.1\.5 -Repository PSGallery -Scope AllUsers"
+            # The whole reason, so that the "installed elsewhere only" message (which also says "isn't installed") can't pass
+            $Result.Reason | Should -BeExactly "PSWindowsUpdate 2.2.1.5 isn't installed. Install it in an Administrator PowerShell: Install-Module -Name PSWindowsUpdate -RequiredVersion 2.2.1.5 -Repository PSGallery -Scope AllUsers"
             Should -Invoke Import-Module -Times 0 -Exactly -ParameterFilter { [String]$Name -like "*PSWindowsUpdate.psd1" }
         }
         It "IM3 doesn't import a module whose files fail the signature check, and names each file" {
@@ -648,7 +686,14 @@ Describe "ozo-windows-support-doctor functions" {
             Get-OZOLogText | Should -Match "Error: Unable to restart the computer: denied"
         }
         It "RC3 -WhatIf doesn't restart" {
-            Restart-OZOComputer -WhatIf | Should -BeTrue
+            # The "What if:" line goes straight to the host, past every redirection, and names $env:COMPUTERNAME; a stand-in name keeps the real host out of the test record
+            $RealName = $env:COMPUTERNAME
+            Try {
+                $env:COMPUTERNAME = "OZO-TEST-HOST"
+                Restart-OZOComputer -WhatIf | Should -BeTrue
+            } Finally {
+                $env:COMPUTERNAME = $RealName
+            }
             Should -Invoke Restart-Computer -Times 0 -Exactly
         }
     }
