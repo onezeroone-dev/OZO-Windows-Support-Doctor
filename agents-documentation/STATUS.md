@@ -2,26 +2,24 @@
 
 Last handoff: 2026-12-13
 
-**1.1.0 is released on GitHub (v1.1.0, 2026-12-13), not yet on the
-Gallery.** The human approved the release and D8 on 2026-12-13; PR #2
-squash-merged (`5bdb64d`), `development` rebuilt from `main`. Release:
-https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/releases/tag/v1.1.0
-Before it: first real lab run on the AD lab client (exit codes 1, 3010 and 0
-seen; D6 holds; D8 fixed test first), Commela's docs pass, Lawra's check
-clean, Contesta's final audit and confirming run **green and sound,
-189/189**, PSScriptAnalyzer 0 (`reviews/contesta-final-2026-12-13.md`).
-OZO-Publish-PowerShell's JSON lists 1.1.0.
+**1.1.0 is released and on the Gallery, signed and verified
+(2026-12-13).** PR #2 squash-merged (`5bdb64d`), tag v1.1.0,
+https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/releases/tag/v1.1.0;
+`development` rebuilt from `main`. The human published; the consultant
+verified both ways: OZO-Publish-PowerShell `-VerifyOnly` ("Verified"), and
+independently (nupkg id and version 1.1.0, dependency OZOLogger unpinned as
+`SECURITY.md` accepts, signature Valid with the Sectigo thumbprint and
+timestamped, script equal to `git archive` of the tag byte for byte).
+The human approved the release and D8 (D10).
 
 ## Blocker
 
-None. Publishing waits on the human.
+None.
 
 ## Next steps
 
-1. The human publishes with OZO-Publish-PowerShell 2.0.0 (set `"Publish":
-   true` for this script in its JSON); the consultant verifies
-   (`~/Git/Orchestrator/claude/knowledge/powershell-gallery-publishing.md`).
-2. Optional, the human decides: the open lab items below.
+1. Nothing required. Optional, the human decides: the open lab items below.
+   The next cycle starts from `development` (rebuilt from `main`).
 
 ## Done but unverified
 

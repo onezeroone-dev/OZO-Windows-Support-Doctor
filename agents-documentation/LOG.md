@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (consultant, Gallery check)
+
+The human published 1.1.0. `-VerifyOnly`: Verified. Independent check: nupkg
+id/version right, dependency OZOLogger, signature Valid (Sectigo, timestamped),
+script equals `git archive` of v1.1.0 plus the signature block.
+
 ## 2026-12-13 (consultant, merge-release)
 
 The human approved the release and D8. CHANGELOG date set to 2026-Dec-13;
