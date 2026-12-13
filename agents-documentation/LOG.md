@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (consultant, independent cycle continued)
+
+- Agents: consultant, Pshelly (D7, Contesta's findings, test hardening, log wording), Contesta (re-audit), Lawra (licensing, SECURITY.md), Commela (M3 docs pass).
+- Pshelly: 142 -> 182; Contesta's M18-M72 killed except M59 (harness limit); new P1-P8 killed.
+- Contesta's re-audit: green and sound, 182/182; her mutants C1-C14 (C3, C7, C8 equivalent; C12, C14 survived, then killed by Pshelly's LK5 and IM2 fixes; NOFN killed). Now 183.
+- Lawra: SECURITY.md, licence texts; Commela: help, comments, README, credits. Screenshot (1.0.0, personal names) to be replaced from the lab.
+- Next: lab run on the rebuilt AD lab, then Contesta's final run and merge-release.
+
 ## 2026-12-12 (consultant, independent cycle)
 
 - Agents: consultant, Pshelly (M2 review, then fixes and suite), PaulBlart (security reviews 1 and 2), Linny (policy answers), Contesta (audit).
