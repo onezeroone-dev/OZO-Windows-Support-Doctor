@@ -127,9 +127,9 @@ Function Get-OZODefaultFake {
 # class methods (version 1.0.0) and functions reach the same object, and report every call on standard output as a "CALL" line.
 # Fakes of commands that honour -WhatIf in Windows (Disable-NetAdapter, Enable-NetAdapter, Clear-DnsClientCache, Invoke-CimMethod, Restart-Computer)
 # honour it too; the others (Start-Process and Repair-WindowsImage on 5.1, PSWindowsUpdate's cmdlets, unknown) don't, so the script must not rely on them.
-# The PSWindowsUpdate fakes write what the real 2.2.1.5 writes (lab run, 2026-12-13): Get-WindowsUpdate one Collection[PSObject] holding every update
-# found, or nothing when there are none (the unary comma keeps it whole; Write-Output -NoEnumerate is ignored in a 5.1 script function), and
-# Install-WindowsUpdate each update object three times, once per stage (accept, download, install).
+# The PSWindowsUpdate fakes write what the real 2.2.1.5 writes (lab run, 2026-12-13). Get-WindowsUpdate writes one Collection[PSObject] holding every
+# update it found, or nothing when there are none; the unary comma keeps the collection whole, since Write-Output -NoEnumerate is ignored in a 5.1
+# script function. Install-WindowsUpdate writes each update object three times, once per stage: accept, download and install.
 $script:OZOStub = @'
 # --- TEST STUBS (Tests\Support\OZOTestSupport.ps1): every command that reads or changes the machine is replaced ---
 If ([String]::IsNullOrEmpty($env:OZO_FAKE)) { [Console]::WriteLine("STUB GUARD: OZO_FAKE isn't set"); exit 99 }

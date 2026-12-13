@@ -1131,8 +1131,9 @@ Function Install-OZOWindowsUpdate {
         # Return
         return (New-OZOTaskResult -Task "Windows updates" -Status "Failed")
     }
-    # Try to search for pending updates; the search only reads, so it runs under -WhatIf too; Get-WindowsUpdate writes every update it found as one collection, which ForEach-Object unrolls into one object per update
+    # Try to search for pending updates; the search only reads, so it runs under -WhatIf too
     Try {
+        # Search with WhatIf off; Get-WindowsUpdate writes all the updates as one collection, so unroll it into one object per update
         $Available = @(& { $WhatIfPreference = $false; Get-WindowsUpdate -ErrorAction Stop } | ForEach-Object { $_ })
         # Success
     } Catch {
@@ -1157,6 +1158,7 @@ Function Install-OZOWindowsUpdate {
     }
     # Try to install the updates
     Try {
+        # Install every update without restarting; unroll the results into one object each
         $Results = @(Install-WindowsUpdate -AcceptAll -IgnoreReboot -ErrorAction Stop | ForEach-Object { $_ })
         # Success
     } Catch {
@@ -1170,9 +1172,9 @@ Function Install-OZOWindowsUpdate {
     [Boolean] $Restart = $false
     # Keep the last result of each update; Install-WindowsUpdate writes each update once per stage (accept, download, install), and the last one holds the outcome
     $Latest = [System.Collections.Specialized.OrderedDictionary]::new()
-    # Iterate over the results
+    # Iterate over the results; a later stage replaces an earlier one
     ForEach ($Update in $Results) {
-        # Keep this result as the update's latest
+        # Keep this result as the update's latest, keyed by KB and title
         $Latest[([String](Get-OZOPropertyValue -InputObject $Update -Name "KB") + " " + [String](Get-OZOPropertyValue -InputObject $Update -Name "Title")).Trim()] = $Update
     }
     # Iterate over the updates' latest results

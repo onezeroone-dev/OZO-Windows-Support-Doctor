@@ -15,16 +15,16 @@ OZO Windows Support Doctor is a Windows PowerShell script for the people who sup
 A task that fails doesn't stop the tasks after it.
 
 ## Screenshot
-<img src="ozo-windows-support-doctor.png" width="600" alt="An Administrator Windows PowerShell window showing a run of version 1.1.0 on a test computer: drive C: has 82.07 GB free, DISM repairs Windows, SFC finds no integrity violations, the DNS cache is flushed, the Ethernet adapter's address is renewed and the adapter is disabled and re-enabled, Group Policy is refreshed, no Windows updates are pending, and no reboot is pending.">
+<img src="ozo-windows-support-doctor.png" width="600" alt="Windows Terminal running ozo-windows-support-doctor.ps1 in an Administrator Windows PowerShell tab. In order, the script reports that drive C: has 82.07 GB free of 126.53 GB, repairs Windows with DISM and then SFC (which finds no integrity violations), flushes the DNS cache, renews the Ethernet adapter's DHCP address and disables and re-enables it, refreshes Group Policy, finds no pending Windows updates, notes file operations waiting for a restart that it doesn't count as a pending reboot, detects no pending reboot, and finishes.">
 
-The screenshot shows version 1.1.0 on a test computer with nothing to install and no restart pending, so the run exits with 0.
+The screenshot shows version 1.1.0 on a test computer. Every task succeeds, there are no Windows updates to install and no restart is pending, so the script exits with 0 (the exit code isn't shown). The line about `PendingFileRenameOperations` is information only: ordinary installers often leave file operations waiting for a restart, so the script doesn't count them as a pending reboot.
 
 ## Prerequisites
 This script requires Windows PowerShell 5.1 and two PowerShell modules from the [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1): `OZOLogger` and `PSWindowsUpdate`.
 
 The script uses only version 2.2.1.5 of `PSWindowsUpdate`, and only when it's installed for all users (in `Program Files\WindowsPowerShell\Modules`) with every code file signed by its publisher. Without it, the other tasks still run, but no updates are installed and the script exits with 1.
 
-Ensure your system is configured for the PowerShell Gallery, then run the following in an _Administrator_ PowerShell:
+Ensure your system is configured for the PowerShell Gallery, then run the following in an _Administrator_ PowerShell. On a computer where the PowerShell Gallery isn't trusted yet, which is the default, each command asks you to confirm installing from an untrusted repository.
 
 ```powershell
 Install-Module OZOLogger -Repository PSGallery -Scope AllUsers
@@ -78,7 +78,9 @@ When the [One Zero One Windows event log provider](https://github.com/onezeroone
 Messages stay on the computer, in the Windows event log. They include drive letters and free space, network adapter names, the titles of Windows updates and any error messages; Windows also records the computer name with each event.
 
 ## Notes
-Run this script in an interactive _Administrator_ Windows PowerShell session. In a session that isn't interactive, such as a scheduled task, it refuses to run and exits with 1. From 32-bit PowerShell on 64-bit Windows, it runs itself again in 64-bit Windows PowerShell and exits with that run's exit code.
+Run this script in an interactive _Administrator_ Windows PowerShell session. In a session that isn't interactive, such as a scheduled task that runs whether or not anyone is logged on, or a PowerShell Direct session, it refuses to run and exits with 1. From 32-bit PowerShell on 64-bit Windows, it runs itself again in 64-bit Windows PowerShell and exits with that run's exit code.
+
+A run can take a long time. On a test computer, DISM took 13 to 20 minutes, and a run that installed four updates, including a cumulative update, took 47 minutes.
 
 ## Testing
 The unit tests need Pester 5.5 or later. They use fakes for everything that would change the computer, and refuse to run elevated. Run them in a Windows PowerShell 5.1 session that isn't elevated, from the repository root:
@@ -104,4 +106,4 @@ Microsoft, PowerShell, Windows and Windows Update are trademarks of the Microsof
 ## Acknowledgements
 Special thanks to my employer, [Sonic Healthcare USA](https://sonichealthcareusa.com), who supports the growth of my PowerShell skillset and enables me to contribute portions of my work product to the PowerShell community.
 
-This project was developed with Claude (Anthropic) through Claude Code, working as a consultant alongside the agents Pshelly (PowerShell code review, the 1.1.0 rewrite and unit tests), PaulBlart (security reviews), Linny (maintenance order, pending-restart signals and disk space thresholds), Contesta (test audit and mutation testing), Lawra (licensing review and security policy) and Commela (comments and documentation). The consultant and the agents are all Claude, run with different instructions. The maintainer, Andy Lievertz, directed and reviewed all of this work and remains responsible for it.
+This project was developed with Claude (Anthropic) through Claude Code, working as a consultant alongside the agents Pshelly (PowerShell code review, the 1.1.0 rewrite, unit tests and lab testing), PaulBlart (security reviews), Linny (maintenance order, pending-restart signals and disk space thresholds), Contesta (test audit and mutation testing), Lawra (licensing review and security policy) and Commela (comments and documentation). The consultant and the agents are all Claude, run with different instructions. The maintainer, Andy Lievertz, directed and reviewed all of this work and remains responsible for it.

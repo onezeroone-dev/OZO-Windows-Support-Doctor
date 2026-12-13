@@ -26,7 +26,7 @@ Approved plans are kept in [plans/](plans/), named
 ## Other project docs
 
 - [../README.md](../README.md): task list, prerequisites (OZOLogger, PSWindowsUpdate), installation, `-Reboot`, logging.
-- [../CHANGELOG.md](../CHANGELOG.md): 1.0.0 (2025-Jul-12).
+- [../CHANGELOG.md](../CHANGELOG.md): 1.0.0 (2025-Jul-12) and 1.1.0.
 - [../ozo-windows-support-doctor.png](../ozo-windows-support-doctor.png): screenshot used in the README.
 - [../LICENSE](../LICENSE): GNU GPL version 2.
 
@@ -37,7 +37,7 @@ anyone new. Commela builds the credits in the repo's root README from this
 list, so keep it accurate and don't remove past contributors.
 
 - Claude (consultant): onboarding setup and coordination
-- Pshelly: PowerShell expert; onboarding plan, M2 review, 1.1.0 rewrite and unit suite
+- Pshelly: PowerShell expert; onboarding plan, M2 review, 1.1.0 rewrite and unit suite; first lab run and the D8 fix
 - PaulBlart: security reviews of 1.0.0 and 1.1.0
 - Linny: maintenance sequence, pending-reboot signals and disk thresholds
 - Contesta: test audit and mutation testing of 1.1.0 (and re-audit)

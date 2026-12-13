@@ -652,7 +652,7 @@ Describe "ozo-windows-support-doctor functions" {
             Get-OZOLogText | Should -Match "Found no pending Windows updates\."
             Should -Invoke Install-WindowsUpdate -Times 0 -Exactly
         }
-        # The real Install-WindowsUpdate writes the same update object once per stage (accept, download, install) (lab run, 2026-12-13)
+        # The real Install-WindowsUpdate writes the same update object three times, once per stage: accept, download and install (lab run, 2026-12-13)
         It "IU8 an update written once per stage that failed gives one warning, and the task fails" {
             Mock Install-WindowsUpdate { $Update = [PSCustomObject]@{ KB = "KB1"; Title = "One"; Result = "Failed"; RebootRequired = $false }; $Update; $Update; $Update }
             (Install-OZOWindowsUpdate).Status | Should -Be "Failed"

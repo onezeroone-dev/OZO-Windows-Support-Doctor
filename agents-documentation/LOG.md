@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (Commela, docs check after the lab run)
+
+- README: screenshot alt text and caption polished against the image (Windows Terminal, the `PendingFileRenameOperations` line explained, exit code 0 not shown); untrusted-PSGallery prompt noted in Prerequisites; Notes name PowerShell Direct as refusing and give the lab's run times; Pshelly credited for lab testing (README and Contributors).
+- Comments only: `Install-OZOWindowsUpdate` search comment split (unroll explanation moved inside `Try`), install and result-loop comments added; IU8 lead comment and the stub-block comment reworded. No logic change.
+- CHANGELOG unchanged: the D8 bug never shipped (1.0.0 unaffected).
+
 ## 2026-12-13 (Pshelly, lab run on the rebuilt AD lab)
 
 - First real runs on the Windows 11 client (`WIN-4AEOJJVTM8K`): PSWindowsUpdate 2.2.1.5 installed for all users, passes the signature check, imported by path. Exit codes 1, 3010 and 0 all seen for real.
