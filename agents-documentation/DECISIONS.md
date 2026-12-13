@@ -154,3 +154,12 @@ in the AD lab").
 - **`$Host.SetShouldExit` stays** although the real modules didn't lose the
   exit code without it (M59 equivalent today): it's cheap and guards against
   a module that does.
+
+## D9: The human approves D5-D7 (2026-12-13, the human)
+
+- **Decision:** the human approved every consultant decision made so far
+  ("I agree with all of your decisions"): D5, D6 and D7, including exit
+  codes 0/1/3010, DISM before SFC, physical adapters only and the RDP skip,
+  PSWindowsUpdate only for all users, the two accepted risks in
+  `SECURITY.md`, and the copyright start year 2025. D8 came later and is
+  still for review.

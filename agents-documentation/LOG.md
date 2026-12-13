@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (consultant, handoff)
+
+Agents: consultant, Pshelly, Commela, Lawra, Contesta.
+Lab run, D8 fix, screenshot, Commela's docs pass, Lawra's check (clean),
+Contesta final audit and confirming run: green and sound, 189. The human
+approved D5-D7 (D9); old feature branch deleted; Publish JSON at 1.1.0.
+Next: the human's OK, then merge-release.
+
 ## 2026-12-13 (Contesta, confirming run at 4b2f083)
 
 - 189/189 on 5.1.26100.9818, Pester 6.2.0, exit 0, 118.49 s; PSScriptAnalyzer 1.25.0 0 on 5.1 and pwsh 7.6.11. IU9-IU11 assert what was asked; F04 killed by IU9, F05 by IU10 (fresh temp copies). Verdict: green and sound (`reviews/contesta-final-2026-12-13.md`).
