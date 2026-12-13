@@ -72,3 +72,12 @@ untested.
     acceptable).
 14. `File.Tests.ps1:28` F2 `-Skip:` without a reason.
 15. M50 cosmetic; no action.
+
+## Phase 3 update (Contesta's second report, same day)
+
+- Killed against Script.Tests: M37 (D3), M38 (N9), M39 (N8), M41 (N2),
+  M42 (N5, N6), besides M09-M13.
+- Survived: **M18** (DHCP filter with a constant ifIndex 20), confirming
+  finding 7; M50 (cosmetic, no action).
+- Not finished: M51, M55, M58, M59, M60, M62 (expected: M51, M58, M62
+  killed; M55, M60 survive; M59 unknown). Verdict unchanged.
