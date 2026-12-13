@@ -1,9 +1,5 @@
 # Static tests: the script file, its fixed contract, and the structure that keeps -WhatIf and the tests safe.
 
-BeforeDiscovery {
-    $script:HasPwsh = $null -ne (Get-Command -Name pwsh -CommandType Application -ErrorAction SilentlyContinue)
-}
-
 BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestSupport.ps1")
     $script:Ast = Get-OZOScriptAst -Path $script:OZOScriptPath
@@ -25,7 +21,9 @@ Describe "Script file" {
     It "F1 parses in Windows PowerShell 5.1" {
         $script:Ast | Should -Not -BeNullOrEmpty
     }
-    It "F2 parses in PowerShell 7 (D4), which it then refuses to run" -Skip:(-not $script:HasPwsh) {
+    It "F2 parses in PowerShell 7 (D4), which it then refuses to run" {
+        # Skipped with a reason, which the runner reports, rather than -Skip, which gives none
+        If (-not (Get-Command -Name pwsh -CommandType Application -ErrorAction SilentlyContinue)) { Set-ItResult -Skipped -Because "PowerShell 7 (pwsh) isn't installed on this machine" }
         $Command = '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile(''' + $script:OZOScriptPath + ''', [ref]$null, [ref]$e); exit @($e).Count'
         & pwsh -NoProfile -NonInteractive -Command $Command
         $LASTEXITCODE | Should -Be 0

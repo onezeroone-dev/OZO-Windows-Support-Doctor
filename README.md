@@ -15,10 +15,10 @@ Performs a series of simple Windows maintenance tasks and [optionally] reboots t
 <img src="ozo-windows-support-doctor.png" width="600">
 
 ## Prerequisites
-This script requires Windows PowerShell 5.1 and the `OZOLogger` and `PSWindowsUpdate` PowerShell modules which are available in [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1). The script uses only version 2.2.1.5 of `PSWindowsUpdate`, and checks that its files are signed by its publisher; without it, the other tasks still run, but no updates are installed and the script exits with 1. Ensure your system is configured for this repository then execute the following in an _Administrator_ PowerShell:
+This script requires Windows PowerShell 5.1 and the `OZOLogger` and `PSWindowsUpdate` PowerShell modules which are available in [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1). The script uses only version 2.2.1.5 of `PSWindowsUpdate`, only when it is installed for all users (in `Program Files\WindowsPowerShell\Modules`), and checks that its files are signed by its publisher; without it, the other tasks still run, but no updates are installed and the script exits with 1. Ensure your system is configured for this repository then execute the following in an _Administrator_ PowerShell:
 
 ```powershell
-Install-Module OZOLogger
+Install-Module OZOLogger -Repository PSGallery -Scope AllUsers
 Install-Module PSWindowsUpdate -RequiredVersion 2.2.1.5 -Repository PSGallery -Scope AllUsers
 ```
 
@@ -26,7 +26,7 @@ Install-Module PSWindowsUpdate -RequiredVersion 2.2.1.5 -Repository PSGallery -S
 This script is published to [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1). Ensure your system is configured for this repository then execute the following in an _Administrator_ PowerShell:
 
 ```powershell
-Install-Script ozo-windows-support-doctor
+Install-Script ozo-windows-support-doctor -Repository PSGallery -Scope AllUsers
 ```
 
 ## Usage
@@ -46,7 +46,7 @@ ozo-windows-support-doctor
 |Code|Meaning|
 |----|-------|
 |`0`|Every task succeeded, or was skipped. Low disk space is only a warning.|
-|`1`|A task failed (including an unreachable Windows Update catalog or a missing `PSWindowsUpdate` 2.2.1.5), the restart failed, or the script refused to run.|
+|`1`|A task failed (including an unreachable Windows Update catalog or a `PSWindowsUpdate` 2.2.1.5 that is missing or not installed for all users), the restart failed, or the script refused to run.|
 |`3010`|No task failed, and a restart is pending, but `Reboot` wasn't given.|
 
 ## Logging

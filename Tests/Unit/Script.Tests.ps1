@@ -129,6 +129,45 @@ Describe "Exit codes and task results (MF7, D5)" {
         $Run.Out | Should -Match "LOG Warning: These tasks failed: DNS cache\."
         $Run.Code | Should -Be 1
     }
+    It "E16 names every signal and every failed task, comma-separated" {
+        $Run = Invoke-OZOSut -Machine @{ SfcExit = 1; GpupdateExit = 1; WuReboot = "yes"; RegistryKeys = @("HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending") }
+        $Run.Out | Should -Match "LOG Warning: Detected a pending reboot: Component Based Servicing, Windows Update\."
+        $Run.Out | Should -Match "LOG Warning: These tasks failed: SFC, Group Policy\."
+        $Run.Code | Should -Be 1
+    }
+    It "E17 DISM needing a restart on an image it couldn't repair is a failure: exit 1, not 3010" {
+        $Run = Invoke-OZOSut -Machine @{ DismState = "Repairable"; DismRestart = $true }
+        $Run.Out | Should -Match "LOG Information: DISM needs a restart to finish the repair\."
+        $Run.Out | Should -Match "LOG Warning: These tasks failed: DISM\."
+        $Run.Code | Should -Be 1
+    }
+}
+
+Describe "Error paths: each failure is named, the later tasks still run (Contesta's audit, finding 4)" {
+    It "X1 <Case>" -ForEach @(
+        @{ Case = "a DNS flush that throws fails the DNS cache task"; Machine = @{ DnsThrows = $true }; Line = "LOG Warning: Unable to flush the DNS cache: Fake DNS failure\."; Failed = "DNS cache"; Later = "^Disable-NetAdapter Ethernet$" },
+        @{ Case = "an adapter list that throws fails the network task"; Machine = @{ AdapterListThrows = $true }; Line = "LOG Warning: Unable to list the network adapters: Fake: unable to list the adapters\."; Failed = "Network adapters"; Later = "^Process gpupdate\.exe /force$" },
+        @{ Case = "sfc.exe that can't start fails the SFC task"; Machine = @{ ProcessThrows = "sfc.exe" }; Line = "LOG Warning: Unable to repair Windows \(SFC\): .+"; Failed = "SFC"; Later = "^Clear-DnsClientCache$" },
+        @{ Case = "gpupdate.exe that can't start fails the Group Policy task"; Machine = @{ ProcessThrows = "gpupdate.exe" }; Line = "LOG Warning: Unable to refresh computer policy: .+"; Failed = "Group Policy"; Later = "^Get-WindowsUpdate" },
+        @{ Case = "a domain query that throws fails the Group Policy task, without gpupdate"; Machine = @{ DomainThrows = $true }; Line = "LOG Warning: Unable to determine whether the computer is part of a domain: Fake computer CIM failure\."; Failed = "Group Policy"; Later = "^Get-WindowsUpdate" },
+        @{ Case = "an update install that throws fails the update task"; Machine = @{ Updates = @(@{ KB = "KB4"; Title = "w" }); InstallThrows = $true }; Line = "LOG Warning: Unable to install Windows updates: Fake install failure\."; Failed = "Windows updates"; Later = "" }
+    ) {
+        $Run = Invoke-OZOSut -Machine $Machine
+        $Calls = Get-OZOCallLine -Run $Run
+        $Run.Out | Should -Match $Line
+        $Run.Out | Should -Match ("LOG Warning: These tasks failed: " + [Regex]::Escape($Failed) + "\.")
+        If ($Later -ne "") { (Get-OZOIndex -Lines $Calls -Pattern $Later) | Should -BeGreaterOrEqual 0 -Because ("the tasks after it still run; calls were: " + ($Calls -join " | ")) }
+        If ($Machine.ContainsKey("DomainThrows")) { @($Calls | Where-Object { $_ -like "Process gpupdate*" }) | Should -BeNullOrEmpty }
+        $Run.Out | Should -Match "LOG Information: No pending reboot detected\." -Because "the pending-reboot check, the last task, still runs"
+        $Run.Code | Should -Be 1
+    }
+    It "X2 a DHCP renewal that returns an error is a warning only, and the run exits 0" {
+        $Run = Invoke-OZOSut -Machine @{ RenewReturn = 84 }
+        $Run.Out | Should -Match "LOG Warning: Unable to renew the IP address of Ethernet \(return value 84\)\."
+        (Get-OZOCallLine -Run $Run) | Should -Contain "Enable-NetAdapter Ethernet"
+        $Run.Out | Should -Not -Match "These tasks failed"
+        $Run.Code | Should -Be 0
+    }
 }
 
 Describe "Disk free space (MF6, SF11, D5)" {

@@ -109,6 +109,17 @@ Describe "ozo-windows-support-doctor functions" {
             Test-OZOProcessScript -ScriptPath "" | Should -BeFalse
             Test-OZOProcessScript -ScriptPath ("C:\x\not-started-" + [Guid]::NewGuid().ToString("N") + ".ps1") | Should -BeFalse
         }
+        It "H7 Test-OZOProcessScript is <Expected> for the command line <Case>" -ForEach @(
+            @{ Case = "-File with this script"; Line = @("powershell.exe", "-NoProfile", "-File", "C:\x\ozo-windows-support-doctor.ps1"); Expected = $true },
+            @{ Case = "-File with this script under another folder and a switch after it"; Line = @("powershell.exe", "-File", "D:\Tools\ozo-windows-support-doctor.ps1", "-Reboot"); Expected = $true },
+            @{ Case = "-NoExit before -File"; Line = @("powershell.exe", "-NoExit", "-File", "C:\x\ozo-windows-support-doctor.ps1"); Expected = $false },
+            @{ Case = "-noe before -File"; Line = @("powershell.exe", "-noe", "-File", "C:\x\ozo-windows-support-doctor.ps1"); Expected = $false },
+            @{ Case = "another script first"; Line = @("powershell.exe", "-File", "C:\x\wrapper.ps1", "C:\x\ozo-windows-support-doctor.ps1"); Expected = $false },
+            @{ Case = "a script whose name only ends the same"; Line = @("powershell.exe", "-File", "C:\x\my-ozo-windows-support-doctor.ps1"); Expected = $false },
+            @{ Case = "no script at all"; Line = @("powershell.exe", "-NoProfile"); Expected = $false }
+        ) {
+            Test-OZOProcessScript -ScriptPath "C:\x\ozo-windows-support-doctor.ps1" -CommandLineArgument $Line | Should -Be $Expected
+        }
     }
 
     Context "Relaunch (MF2)" {
@@ -117,6 +128,8 @@ Describe "ozo-windows-support-doctor functions" {
             $Line | Should -Be '-NoProfile -ExecutionPolicy Bypass -File "C:\Some Folder\s.ps1" -Reboot -WhatIf'
             $Line = Get-OZORelaunchArgument -ScriptPath "C:\s.ps1" -BoundParameters @{ SkipNetworkAdapterReset = [Switch]$true; Confirm = [Switch]$true } -HostArgument @("powershell.exe", "-noni", "-File", "x.ps1")
             $Line | Should -Be '-NoProfile -ExecutionPolicy Bypass -NonInteractive -File "C:\s.ps1" -SkipNetworkAdapterReset -Confirm'
+            $Line = Get-OZORelaunchArgument -ScriptPath "C:\s.ps1" -BoundParameters @{ Verbose = [Switch]$true; Debug = [Switch]$true } -HostArgument @("powershell.exe", "-File", "x.ps1")
+            $Line | Should -Be '-NoProfile -ExecutionPolicy Bypass -File "C:\s.ps1" -Verbose -Debug'
         }
         It "RA2 marks the child, removes the mark afterwards, and returns the child's exit code" {
             $Script = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath "s.ps1"
@@ -174,11 +187,27 @@ Describe "ozo-windows-support-doctor functions" {
             $global:OZOLog[0] | Should -BeLike ($Level + ": Drive " + $Drive + " *")
             $Result.Status | Should -Be @{ Information = "Succeeded"; Warning = "Warning" }[$Level]
         }
-        It "DF2 asks for local fixed disks only, and stops on a CIM error" {
+        It "DF2 asks for local fixed disks only, with -ErrorAction Stop so a CIM error reaches the Catch" {
             Mock Get-CimInstance { } -ParameterFilter { $ClassName -eq "Win32_LogicalDisk" -and $Filter -eq "DriveType = 3" -and $ErrorAction -eq "Stop" }
             (Test-OZODiskFreeSpace).Status | Should -Be "Succeeded"
             Get-OZOLogText | Should -Match "Found no local fixed disks"
             Should -Invoke Get-CimInstance -Times 1 -Exactly
+        }
+        It "DF3 a CIM error is a warning with the error, and checks no disk" {
+            Mock Get-CimInstance { throw "cim down" }
+            (Test-OZODiskFreeSpace).Status | Should -Be "Warning"
+            Get-OZOLogText | Should -Be "Warning: Unable to read disk free space: cim down"
+        }
+    }
+
+    Context "Invoke-OZOProcess (real child processes)" {
+        It "IP1 starts the program for real and returns its exit code <Code>" -ForEach @(@{ Code = 3 }, @{ Code = 0 }) {
+            # The real function's script block, because the outer BeforeAll mocks Invoke-OZOProcess; cmd.exe from System32 only exits with the code
+            $Cmd = Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "cmd.exe"
+            & (Get-Item -LiteralPath Function:\Invoke-OZOProcess).ScriptBlock -FilePath $Cmd -Arguments ("/c exit " + $Code) | Should -Be $Code
+        }
+        It "IP2 throws when the program doesn't exist" {
+            { & (Get-Item -LiteralPath Function:\Invoke-OZOProcess).ScriptBlock -FilePath ((Get-OZOTestDriveRoot) + "missing.exe") -Arguments "/x" } | Should -Throw
         }
     }
 
@@ -261,6 +290,34 @@ Describe "ozo-windows-support-doctor functions" {
             Mock Get-NetAdapter { New-OZOFakeAdapter -Status "Disconnected" } -ParameterFilter { $Physical }
             (Reset-OZONetworkAdapter).Status | Should -Be "Succeeded"
             Get-OZOLogText | Should -Match "Found no active physical network adapters"
+        }
+        It "NA7 looks up the configuration by each adapter's own ifIndex, not a fixed number (MF5)" {
+            Mock Get-NetAdapter { New-OZOFakeAdapter -Name "Wi-Fi" -Index 7 } -ParameterFilter { $Physical }
+            Mock Get-NetAdapter { New-OZOFakeAdapter -Name "Wi-Fi" -Index 7 }
+            (Reset-OZONetworkAdapter).Status | Should -Be "Succeeded"
+            Should -Invoke Get-CimInstance -Times 1 -Exactly -ParameterFilter { $ClassName -eq "Win32_NetworkAdapterConfiguration" -and $Filter -eq "InterfaceIndex = 7" }
+        }
+        It "NA8 a later adapter's warning doesn't hide an earlier adapter's failure, and every adapter is attempted" {
+            Mock Get-NetAdapter { New-OZOFakeAdapter -Name "A" -Index 11; New-OZOFakeAdapter -Name "B" -Index 12 } -ParameterFilter { $Physical }
+            Mock Get-NetAdapter { New-OZOFakeAdapter -Name $Name -Status "Disconnected" }
+            Mock Disable-NetAdapter { throw "cannot disable A" } -ParameterFilter { $Name -eq "A" }
+            (Reset-OZONetworkAdapter -TimeoutSeconds 0).Status | Should -Be "Failed"
+            Should -Invoke Disable-NetAdapter -Times 1 -Exactly -ParameterFilter { $Name -eq "A" }
+            Should -Invoke Disable-NetAdapter -Times 1 -Exactly -ParameterFilter { $Name -eq "B" }
+            Should -Invoke Enable-NetAdapter -Times 1 -Exactly -ParameterFilter { $Name -eq "B" }
+            Get-OZOLogText | Should -Match "Warning: B didn't report a connection within 0 seconds"
+        }
+        It "WA3 Wait-OZONetworkAdapter checks again after a status read that throws" {
+            $global:OZOReads = 0
+            Mock Start-Sleep { }
+            Mock Get-NetAdapter { $global:OZOReads++; If ($global:OZOReads -eq 1) { throw "adapter not ready" }; New-OZOFakeAdapter -Status "Up" }
+            Try {
+                Wait-OZONetworkAdapter -Name "Ethernet" -TimeoutSeconds 10 -IntervalSeconds 2 | Should -BeTrue
+                $global:OZOReads | Should -Be 2
+                Should -Invoke Start-Sleep -Times 1 -Exactly
+            } Finally {
+                Remove-Variable -Name OZOReads -Scope Global -ErrorAction SilentlyContinue
+            }
         }
         It "WA1 Wait-OZONetworkAdapter checks once and gives up at once with a zero limit" {
             Mock Get-NetAdapter { New-OZOFakeAdapter -Status "Disconnected" }
@@ -347,12 +404,58 @@ Describe "ozo-windows-support-doctor functions" {
             $Failures.Count | Should -Be 1
             $Failures[0].Detail | Should -Be "Link or junction"
         }
+        It "MS5 fails an unsigned <Case>, and nothing else" -ForEach @(
+            @{ Case = "program (.exe)"; RelativePath = "x.exe"; Hidden = $false },
+            @{ Case = "catalog (.cat)"; RelativePath = "x.cat"; Hidden = $false },
+            @{ Case = "CIM command file (.cdxml)"; RelativePath = "x.cdxml"; Hidden = $false },
+            @{ Case = "script in a subfolder"; RelativePath = "en-US\planted.ps1"; Hidden = $false },
+            @{ Case = "hidden script"; RelativePath = "hidden.ps1"; Hidden = $true },
+            @{ Case = "script with an upper-case extension"; RelativePath = "PLANTED.PS1"; Hidden = $false }
+        ) {
+            $Planted = Join-Path -Path $script:Folder -ChildPath $RelativePath
+            $null = New-Item -ItemType Directory -Path (Split-Path -Path $Planted -Parent) -Force
+            Set-Content -LiteralPath $Planted -Value "x"
+            If ($Hidden) { [System.IO.File]::SetAttributes($Planted, [System.IO.FileAttributes]::Hidden) }
+            $global:OZOSignature[(Split-Path -Path $Planted -Leaf)] = @{ Status = "NotSigned"; Thumbprint = $null; Timestamp = $false }
+            $Failures = @(Test-OZOModuleSignature -Path $script:Folder -Thumbprint @("44F9A4D2BB68267E25C23A70F7DE78C112785BC3") -RequiredFile $script:Required | Where-Object { $_.Result -eq "Fail" })
+            $Failures.Count | Should -Be 1
+            $Failures[0].Path | Should -Be $Planted
+            $Failures[0].Detail | Should -Be "Status NotSigned; signer none; timestamped False"
+        }
+    }
+
+    Context "Get-OZOReparsePoint (R2-L1)" {
+        BeforeEach {
+            $script:Real = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath ("real-" + [Guid]::NewGuid().ToString("N"))
+            $null = New-Item -ItemType Directory -Path (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")
+        }
+        It "LK1 returns nothing for an ordinary folder and ordinary parents" {
+            @(Get-OZOReparsePoint -Path (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")) | Should -BeNullOrEmpty
+        }
+        It "LK2 returns the folder itself when it is a junction" {
+            $Link = Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\9.9.9.9"
+            $null = New-Item -ItemType Junction -Path $Link -Value (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")
+            @(Get-OZOReparsePoint -Path $Link) | Should -Be @($Link)
+        }
+        It "LK3 returns a parent that is a junction, for a folder reached through it" {
+            $Link = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath ("link-" + [Guid]::NewGuid().ToString("N"))
+            $null = New-Item -ItemType Junction -Path $Link -Value $script:Real
+            @(Get-OZOReparsePoint -Path (Join-Path -Path $Link -ChildPath "PSWindowsUpdate\2.2.1.5")) | Should -Be @($Link)
+        }
+        It "LK4 throws for a folder that doesn't exist, so the caller fails closed" {
+            { Get-OZOReparsePoint -Path (Join-Path -Path $script:Real -ChildPath "missing") } | Should -Throw
+        }
     }
 
     Context "Import-OZOPSWindowsUpdate (D5, M1)" {
         BeforeEach {
-            $script:Base = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath "Modules\PSWindowsUpdate\2.2.1.5"
+            # The all-users module folder stands in for <ProgramFiles>\WindowsPowerShell\Modules
+            $script:AllUsers = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath "Modules"
+            $script:Base = Join-Path -Path $script:AllUsers -ChildPath "PSWindowsUpdate\2.2.1.5"
+            $script:UserBase = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath "Documents\WindowsPowerShell\Modules\PSWindowsUpdate\2.2.1.5"
             $global:OZOModules = @([PSCustomObject]@{ Name = "PSWindowsUpdate"; Version = [Version]"2.2.1.5"; ModuleBase = $script:Base })
+            Mock Get-OZOAllUsersModulePath { $script:AllUsers }
+            Mock Get-OZOReparsePoint { }
             Mock Get-Module { Microsoft.PowerShell.Core\Get-Module @PesterBoundParameters }
             Mock Get-Module { $global:OZOModules } -ParameterFilter { $ListAvailable -and $Name -eq "PSWindowsUpdate" }
             Mock Test-OZOModuleSignature { [PSCustomObject]@{ Result = "Pass"; Path = "x"; Detail = "ok" } }
@@ -392,6 +495,63 @@ Describe "ozo-windows-support-doctor functions" {
             # In a child scope, so that the preference doesn't reach AfterEach
             (& { $WhatIfPreference = $true; Import-OZOPSWindowsUpdate }).Imported | Should -BeTrue
             $global:OZOImportWhatIf | Should -BeFalse
+        }
+        It "IM6 fails closed when the signature check throws: not imported, with the reason (M71)" {
+            Mock Test-OZOModuleSignature { throw "access denied" }
+            $Result = Import-OZOPSWindowsUpdate
+            $Result.Imported | Should -BeFalse
+            $Result.Reason | Should -Match "^Unable to check the signatures of PSWindowsUpdate 2\.2\.1\.5 in .*: access denied$"
+            Should -Invoke Import-Module -Times 0 -Exactly -ParameterFilter { [String]$Name -like "*PSWindowsUpdate.psd1" }
+        }
+        It "IM7 fails closed when the module search throws: not imported, nothing checked" {
+            Mock Get-Module { throw "search failed" } -ParameterFilter { $ListAvailable -and $Name -eq "PSWindowsUpdate" }
+            $Result = Import-OZOPSWindowsUpdate
+            $Result.Imported | Should -BeFalse
+            $Result.Reason | Should -Match "^Unable to look for the PSWindowsUpdate module: search failed$"
+            Should -Invoke Test-OZOModuleSignature -Times 0 -Exactly
+            Should -Invoke Import-Module -Times 0 -Exactly -ParameterFilter { [String]$Name -like "*PSWindowsUpdate.psd1" }
+        }
+        It "IM8 doesn't use a copy outside the all-users module folder, and names the all-users install command (R2-L1)" {
+            $global:OZOModules = @([PSCustomObject]@{ Name = "PSWindowsUpdate"; Version = [Version]"2.2.1.5"; ModuleBase = $script:UserBase })
+            $Result = Import-OZOPSWindowsUpdate
+            $Result.Imported | Should -BeFalse
+            $Result.Reason | Should -BeLike ("PSWindowsUpdate 2.2.1.5 isn't installed in " + $script:AllUsers + "*" + $script:UserBase + "*Install-Module -Name PSWindowsUpdate -RequiredVersion 2.2.1.5 -Repository PSGallery -Scope AllUsers")
+            Should -Invoke Test-OZOModuleSignature -Times 0 -Exactly
+            Should -Invoke Import-Module -Times 0 -Exactly -ParameterFilter { [String]$Name -like "*PSWindowsUpdate.psd1" }
+        }
+        It "IM9 with a copy in the user's Documents listed first, checks and imports the all-users copy (R2-L1, R2-I1)" {
+            $global:OZOModules = @([PSCustomObject]@{ Name = "PSWindowsUpdate"; Version = [Version]"2.2.1.5"; ModuleBase = $script:UserBase }, [PSCustomObject]@{ Name = "PSWindowsUpdate"; Version = [Version]"2.2.1.5"; ModuleBase = ($script:Base.ToUpperInvariant() + "\") })
+            (Import-OZOPSWindowsUpdate).Imported | Should -BeTrue
+            Should -Invoke Test-OZOModuleSignature -Times 1 -Exactly -ParameterFilter { $Path -eq $script:Base }
+            Should -Invoke Import-Module -Times 1 -Exactly -ParameterFilter { [String]$Name -eq (Join-Path -Path $script:Base -ChildPath "PSWindowsUpdate.psd1") }
+        }
+        It "IM10 doesn't use the all-users copy when its folder or a parent is a link or junction (R2-L1)" {
+            Mock Get-OZOReparsePoint { Split-Path -Path $script:Base -Parent }
+            $Result = Import-OZOPSWindowsUpdate
+            $Result.Imported | Should -BeFalse
+            $Result.Reason | Should -BeLike ("*isn't loaded, because these folders are links or junctions: " + (Split-Path -Path $script:Base -Parent) + "*Install-Module*")
+            Should -Invoke Get-OZOReparsePoint -Times 1 -Exactly -ParameterFilter { $Path -eq $script:Base }
+            Should -Invoke Test-OZOModuleSignature -Times 0 -Exactly
+            Should -Invoke Import-Module -Times 0 -Exactly -ParameterFilter { [String]$Name -like "*PSWindowsUpdate.psd1" }
+        }
+        It "IM11 fails closed when the folders can't be checked for links" {
+            Mock Get-OZOReparsePoint { throw "no access" }
+            $Result = Import-OZOPSWindowsUpdate
+            $Result.Imported | Should -BeFalse
+            $Result.Reason | Should -Match "^Unable to check the folders of PSWindowsUpdate 2\.2\.1\.5 in .*: no access$"
+            Should -Invoke Test-OZOModuleSignature -Times 0 -Exactly
+            Should -Invoke Import-Module -Times 0 -Exactly -ParameterFilter { [String]$Name -like "*PSWindowsUpdate.psd1" }
+        }
+        It "IM12 the all-users folder is Program Files\WindowsPowerShell\Modules, from Windows rather than the environment" {
+            $Saved = $env:ProgramFiles
+            Try {
+                $env:ProgramFiles = (Get-OZOTestDriveRoot) + "Elsewhere"
+                $Path = & (Get-Item -LiteralPath Function:\Get-OZOAllUsersModulePath).ScriptBlock
+                $Path | Should -Be (Join-Path -Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)) -ChildPath "WindowsPowerShell\Modules")
+                $Path | Should -Not -BeLike ($env:ProgramFiles + "*")
+            } Finally {
+                $env:ProgramFiles = $Saved
+            }
         }
     }
 

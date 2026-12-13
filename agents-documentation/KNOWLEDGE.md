@@ -14,15 +14,26 @@ only what's specific to this script.
   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1`.
   From an agent's Bash tool:
   `env -u PSModulePath powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Tests\Invoke-UnitTests.ps1'`.
-  142 tests (File 17, Functions 77, Script 48), all pass, exit 0, about
-  4 minutes (Script.Tests starts about 50 child `powershell.exe` runs).
-  **Verified** 2026-12-12 (Pshelly, 5.1.26100.9818, Pester 6.2.0).
+  182 tests (File 17, Functions 108, Script 57), all pass, exit 0, about
+  4 minutes (Script.Tests starts about 60 child `powershell.exe` runs).
+  **Verified** 2026-12-12 (Pshelly, 5.1.26100.9818, Pester 6.2.0), after
+  Contesta's audit findings and D7. The suite is 5.1 only; PowerShell 7 is
+  covered only by F2 (the script parses there) and the lint run.
+- **Mutants** (Contesta's driver and IDs, `%TEMP%\contesta-wsd\tools\`;
+  Pshelly's re-check 2026-12-12 ran each mutant in its own repo copy and
+  child `powershell.exe`): M18, M24-M26, M28, M29, M51, M55, M58, M60,
+  M62, M64-M72 and new P1-P8 (R2-L1 location, link and fail-closed paths,
+  import by path, the domain-query failure, DISM Failed with a restart, the
+  signal list's separator) all killed; only M59 survives (see "Known gaps"
+  under Test design). **Verified** 2026-12-13.
 - **Old-code check:** `-ScriptPath <copy>` runs only `Script.Tests.ps1`
   against another version. Against v1.0.0
   (`git show v1.0.0:ozo-windows-support-doctor.ps1`) and the pre-fix
   development script (`da80f7c`): 47 of 48 fail, runner exit 47; the one
   that passes is E13 (`-Reboot` with a pending restart restarts and exits 0,
-  which the old script also did). **Verified** 2026-12-12.
+  which the old script also did). **Verified** 2026-12-12. With the 57
+  Script tests of 2026-12-13: v1.0.0 fails 56 of 57, runner exit 56, E13
+  still the one pass. **Verified** 2026-12-13 (Pshelly).
 - **Lint:** `Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1`
   (Error and Warning): 0 findings on 5.1 and on pwsh 7.6.11, PSScriptAnalyzer
   1.25.0. **Verified** 2026-12-12.
@@ -70,12 +81,22 @@ only what's specific to this script.
   Error with recovery instructions and Failed), then wait up to 60 s for
   `Up` (Warning if not). **Verified**: Script.Tests N1-N9.
 - PSWindowsUpdate: `Import-OZOPSWindowsUpdate` takes version 2.2.1.5 from
-  `Get-Module -ListAvailable`, checks every code file (`.dll .psd1 .psm1
-  .ps1xml .ps1 .cdxml .cat .exe`) is Authenticode Valid, timestamped and signed
-  by `44F9A4D2BB68267E25C23A70F7DE78C112785BC3`, that the four shipped code
-  files exist, and that nothing is a link; then imports the checked `.psd1` by
-  path with `$WhatIfPreference = $false`. **Verified** (logic): Functions MS1-MS4,
-  IM1-IM5.
+  `Get-Module -ListAvailable`, but only the copy whose `ModuleBase` is
+  `<GetFolderPath(ProgramFiles)>\WindowsPowerShell\Modules\PSWindowsUpdate\2.2.1.5`
+  (`Get-OZOAllUsersModulePath`; admin-only, so no swap between check and
+  import, D7 R2-L1); a copy elsewhere only (such as Documents) fails the
+  update task with the all-users install command. Then: that folder and every
+  parent must not be a reparse point (`Get-OZOReparsePoint`, which throws for
+  a missing folder: fail closed); every code file (`.dll .psd1 .psm1 .ps1xml
+  .ps1 .cdxml .cat .exe`, recursive, hidden included) is Authenticode Valid,
+  timestamped and signed by `44F9A4D2BB68267E25C23A70F7DE78C112785BC3`; the
+  four shipped code files exist; nothing inside is a link; then it imports
+  that `.psd1` by path with `$WhatIfPreference = $false`. Any step that throws
+  returns Imported false (fail closed). **Verified** (logic): Functions
+  MS1-MS5, LK1-LK4, IM1-IM12. `GetFolderPath(ProgramFiles)` ignores a changed
+  `$env:ProgramFiles` (IM12, **Verified** 2026-12-12 on 5.1). In a 32-bit
+  process it would return Program Files (x86), but the script relaunches in
+  64-bit first.
 - Executables come from `[Environment]::SystemDirectory` (`sfc.exe`,
   `gpupdate.exe`) and `GetFolderPath('Windows')\Sysnative` (relaunch), never
   from `$env:SystemRoot`. **Verified**: File.Tests G2, Functions H3, RP3.
@@ -128,6 +149,25 @@ From `Save-Module` into an empty temp folder, never imported, folder deleted
   `[Environment]::UserInteractive` directly, which a stub can't change, so M1
   fails there because it runs the tasks. The v1.0.0 relaunch stub drops
   `-WindowStyle Hidden`, which would hide the console the child shares.
+  **R1-R5 fail on v1.0.0 only because of the harness:** v1.0.0 checks for a
+  32-bit process inline, not in a function, so the stub
+  (`Test-OZOWow64Process`, driven by the fake's `Wow64`) can't fake it and the
+  old script runs the tasks in a 64-bit test process. Those failures say
+  nothing about v1.0.0's relaunch; W64a-c (real runs from SysWOW64's
+  `powershell.exe`) cover its defects for real (Contesta's audit, 2026-12-12).
+- Known gaps the harness can't close (Contesta's audit, 2026-12-12):
+  - `$Host.SetShouldExit` (main block, mutant M59) survives: the stand-in
+    OZOLogger doesn't trigger the lost-exit-code bug it guards against.
+    Tried 2026-12-12 (Pshelly, 5.1): a `#Requires` module that calls a
+    function or a script block while loading, or whose manifest has
+    `RequiredModules = 'PowerShellGet'`, still exits 3; only
+    `#Requires -Modules PowerShellGet` itself gave 0. Kept as a guard; the
+    lab run is where it would show.
+  - `Get-OZORegistryValue` H5 reads the real, read-only HKLM `CurrentBuild`
+    (accepted, finding 13).
+  - Test-OZOProcessScript is tested through its `-CommandLineArgument`
+    parameter (H7); the default, `GetCommandLineArgs()`, is exercised by
+    every Script.Tests run.
 
 ## Not verified (lab client VM, when the human asks)
 

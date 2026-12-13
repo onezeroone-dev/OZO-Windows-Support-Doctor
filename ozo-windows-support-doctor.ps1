@@ -35,7 +35,7 @@
     .LINK
     https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/blob/main/README.md
     .NOTES
-    Run this script in an Administrator Windows PowerShell 5.1 session. Installing updates needs version 2.2.1.5 of the PSWindowsUpdate module, signed by its publisher; when it's missing or fails that check, the other tasks still run and the script exits with 1. When the One Zero One Windows event log provider is available, messages are written to Applications and Services > One Zero One > Operational. Otherwise, messages are written to the Microsoft > Windows > PowerShell > Operational provider with event ID 4100. The exit code is 1 when a task failed, 3010 when no task failed and a restart is pending but the Reboot parameter wasn't given, and 0 otherwise.
+    Run this script in an Administrator Windows PowerShell 5.1 session. Installing updates needs version 2.2.1.5 of the PSWindowsUpdate module, installed for all users and signed by its publisher; when it's missing or fails that check, the other tasks still run and the script exits with 1. When the One Zero One Windows event log provider is available, messages are written to Applications and Services > One Zero One > Operational. Otherwise, messages are written to the Microsoft > Windows > PowerShell > Operational provider with event ID 4100. The exit code is 1 when a task failed, 3010 when no task failed and a restart is pending but the Reboot parameter wasn't given, and 0 otherwise.
 #>
 
 # Parameters
@@ -950,13 +950,55 @@ Function Test-OZOModuleSignature {
     }
 }
 
+# Get-OZOAllUsersModulePath function
+Function Get-OZOAllUsersModulePath {
+    <#
+        .SYNOPSIS
+        Returns the all-users module folder of Windows PowerShell, <Program Files>\WindowsPowerShell\Modules, from Windows rather than from the process environment, which unelevated code can change. Only administrators can change this folder.
+    #>
+    # Parameters
+    [CmdletBinding()]
+    [OutputType([String])]
+    Param ()
+    # Return the all-users module folder
+    return (Join-Path -Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)) -ChildPath "WindowsPowerShell\Modules")
+}
+
+# Get-OZOReparsePoint function
+Function Get-OZOReparsePoint {
+    <#
+        .SYNOPSIS
+        Returns the folder and each of its parents that is a link or junction (a reparse point), and throws when one of them can't be read.
+        .PARAMETER Path
+        Specifies the folder.
+    #>
+    # Parameters
+    [CmdletBinding()]
+    [OutputType([String])]
+    Param (
+        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String] $Path
+    )
+    # Start with the folder itself; the parents come from the path's text, so a link along the way isn't followed
+    $Folder = New-Object -TypeName System.IO.DirectoryInfo -ArgumentList ([System.IO.Path]::GetFullPath($Path))
+    # Loop until past the root
+    While ($null -ne $Folder) {
+        # Determine if the folder is a link or junction; GetAttributes reads the link itself, and throws for a folder that doesn't exist
+        If (([System.IO.File]::GetAttributes($Folder.FullName) -band [System.IO.FileAttributes]::ReparsePoint) -eq [System.IO.FileAttributes]::ReparsePoint) {
+            # Folder is a link or junction; return it
+            $Folder.FullName.TrimEnd("\")
+        }
+        # Go up one folder
+        $Folder = $Folder.Parent
+    }
+}
+
 # Import-OZOPSWindowsUpdate function
 Function Import-OZOPSWindowsUpdate {
     <#
         .SYNOPSIS
         Imports the pinned version of PSWindowsUpdate after checking its files' signatures, and returns whether it worked and why not.
         .DESCRIPTION
-        PSWindowsUpdate is third-party code that runs as administrator, so only version 2.2.1.5, with every code file signed by its publisher's certificate, is used. Returns an object with Imported (true or false) and Reason.
+        PSWindowsUpdate is third-party code that runs as administrator, so only version 2.2.1.5 is used, only from the all-users module folder (<Program Files>\WindowsPowerShell\Modules, which only administrators can change), only when that version folder and its parents aren't links or junctions, and only with every code file signed by its publisher's certificate. A copy elsewhere, such as in the user's Documents, isn't used. Returns an object with Imported (true or false) and Reason.
         .PARAMETER Version
         Specifies the version to use. The default is 2.2.1.5.
         .PARAMETER Thumbprint
@@ -971,37 +1013,59 @@ Function Import-OZOPSWindowsUpdate {
     )
     # Set the install command to suggest
     [String] $InstallCommand = "Install-Module -Name PSWindowsUpdate -RequiredVersion " + $Version + " -Repository PSGallery -Scope AllUsers"
-    # Try to find the pinned version
+    # Set the all-users module folder, and the only version folder that is used; only administrators can change it, so the files can't be swapped between the check and the import
+    [String] $AllUsersPath = Get-OZOAllUsersModulePath
+    [String] $Base = [System.IO.Path]::GetFullPath((Join-Path -Path $AllUsersPath -ChildPath ("PSWindowsUpdate\" + $Version))).TrimEnd("\")
+    # Try to find the pinned version, and the copy in the all-users folder
     Try {
-        $Module = @(Get-Module -ListAvailable -Name "PSWindowsUpdate" -ErrorAction Stop | Where-Object { $_.Version -eq [Version]$Version }) | Select-Object -First 1
+        $Modules = @(Get-Module -ListAvailable -Name "PSWindowsUpdate" -ErrorAction Stop | Where-Object { $_.Version -eq [Version]$Version })
+        $Module = @($Modules | Where-Object { [System.IO.Path]::GetFullPath([String]$_.ModuleBase).TrimEnd("\") -eq $Base }) | Select-Object -First 1
         # Success
     } Catch {
         # Failure; return the reason
         return [PSCustomObject]@{ Imported = $false; Reason = ("Unable to look for the PSWindowsUpdate module: " + $_.Exception.Message) }
     }
     # Determine if the pinned version isn't installed
-    If ($null -eq $Module) {
+    If ($Modules.Count -eq 0) {
         # Not installed; return the reason and the command that fixes it
         return [PSCustomObject]@{ Imported = $false; Reason = ("PSWindowsUpdate " + $Version + " isn't installed. Install it in an Administrator PowerShell: " + $InstallCommand) }
     }
-    # Try to check the signatures of the module's files
+    # Determine if the pinned version is installed only outside the all-users folder
+    If ($null -eq $Module) {
+        # Installed elsewhere only, such as in the user's Documents, which unelevated code can change; return the reason, naming each copy, and the command that fixes it
+        return [PSCustomObject]@{ Imported = $false; Reason = ("PSWindowsUpdate " + $Version + " isn't installed in " + $AllUsersPath + ", where only administrators can change it, so the copy in " + (($Modules | ForEach-Object { [String]$_.ModuleBase }) -join "; ") + " wasn't loaded. Install it in an Administrator PowerShell: " + $InstallCommand) }
+    }
+    # Try to find links or junctions in the version folder's path
     Try {
-        $Failures = @(Test-OZOModuleSignature -Path $Module.ModuleBase -Thumbprint $Thumbprint -RequiredFile @("PSWindowsUpdate.dll", "PSWindowsUpdate.psd1", "PSWindowsUpdate.psm1", "PSWindowsUpdate.Format.ps1xml") | Where-Object { $_.Result -ne "Pass" })
+        $Links = @(Get-OZOReparsePoint -Path $Base)
         # Success
     } Catch {
         # Failure; return the reason
-        return [PSCustomObject]@{ Imported = $false; Reason = ("Unable to check the signatures of PSWindowsUpdate " + $Version + " in " + $Module.ModuleBase + ": " + $_.Exception.Message) }
+        return [PSCustomObject]@{ Imported = $false; Reason = ("Unable to check the folders of PSWindowsUpdate " + $Version + " in " + $Base + ": " + $_.Exception.Message) }
+    }
+    # Determine if the version folder or a parent is a link or junction
+    If ($Links.Count -gt 0) {
+        # A folder is a link or junction, which could point the checked path somewhere unelevated code can change; return the reason, naming each one
+        return [PSCustomObject]@{ Imported = $false; Reason = ("PSWindowsUpdate " + $Version + " in " + $Base + " isn't loaded, because these folders are links or junctions: " + ($Links -join "; ") + ". Reinstall it: " + $InstallCommand) }
+    }
+    # Try to check the signatures of the module's files
+    Try {
+        $Failures = @(Test-OZOModuleSignature -Path $Base -Thumbprint $Thumbprint -RequiredFile @("PSWindowsUpdate.dll", "PSWindowsUpdate.psd1", "PSWindowsUpdate.psm1", "PSWindowsUpdate.Format.ps1xml") | Where-Object { $_.Result -ne "Pass" })
+        # Success
+    } Catch {
+        # Failure; return the reason
+        return [PSCustomObject]@{ Imported = $false; Reason = ("Unable to check the signatures of PSWindowsUpdate " + $Version + " in " + $Base + ": " + $_.Exception.Message) }
     }
     # Determine if a file failed the check
     If ($Failures.Count -gt 0) {
         # A file failed; return the reason, naming each file
-        return [PSCustomObject]@{ Imported = $false; Reason = ("PSWindowsUpdate " + $Version + " in " + $Module.ModuleBase + " failed the signature check, so it wasn't loaded: " + (($Failures | ForEach-Object { (Split-Path -Path $_.Path -Leaf) + ": " + $_.Detail }) -join "; ") + ". Reinstall it: " + $InstallCommand) }
+        return [PSCustomObject]@{ Imported = $false; Reason = ("PSWindowsUpdate " + $Version + " in " + $Base + " failed the signature check, so it wasn't loaded: " + (($Failures | ForEach-Object { (Split-Path -Path $_.Path -Leaf) + ": " + $_.Detail }) -join "; ") + ". Reinstall it: " + $InstallCommand) }
     }
     # Importing changes nothing that -WhatIf protects, and the module's own Unblock-File and New-Alias calls would print "What if" lines
     $WhatIfPreference = $false
     # Try to import the checked copy, by its path
     Try {
-        Import-Module -Name (Join-Path -Path $Module.ModuleBase -ChildPath "PSWindowsUpdate.psd1") -ErrorAction Stop
+        Import-Module -Name (Join-Path -Path $Base -ChildPath "PSWindowsUpdate.psd1") -ErrorAction Stop
         # Success
     } Catch {
         # Failure; return the reason
@@ -1210,12 +1274,15 @@ Function Test-OZOProcessScript {
         Returns true when this PowerShell process was started to run this script with -File, and not with -NoExit.
         .PARAMETER ScriptPath
         Specifies the full path of this script.
+        .PARAMETER CommandLineArgument
+        Specifies this process's command-line arguments. The default is [Environment]::GetCommandLineArgs().
     #>
     # Parameters
     [CmdletBinding()]
     [OutputType([Boolean])]
     Param (
-        [Parameter(Mandatory = $true)][AllowEmptyString()][String] $ScriptPath
+        [Parameter(Mandatory = $true)][AllowEmptyString()][String] $ScriptPath,
+        [Parameter(Mandatory = $false)][AllowEmptyCollection()][String[]] $CommandLineArgument = [Environment]::GetCommandLineArgs()
     )
     # Determine if there is no script path
     If ([String]::IsNullOrEmpty($ScriptPath) -eq $true) {
@@ -1223,9 +1290,9 @@ Function Test-OZOProcessScript {
         return $false
     }
     # Get the first script named on the command line, which is the script that this process was started to run, if any
-    [String] $StartedScript = [Environment]::GetCommandLineArgs() | Where-Object { $_ -like "*.ps1" } | Select-Object -First 1
+    [String] $StartedScript = $CommandLineArgument | Where-Object { $_ -like "*.ps1" } | Select-Object -First 1
     # Return whether it is this script and the process wasn't started with -NoExit
-    return ($StartedScript -match ('(^|[\\/])' + [Regex]::Escape((Split-Path -Path $ScriptPath -Leaf)) + '$') -and @([Environment]::GetCommandLineArgs() | Where-Object { $_ -match '^[-/]+noe' }).Count -eq 0)
+    return ($StartedScript -match ('(^|[\\/])' + [Regex]::Escape((Split-Path -Path $ScriptPath -Leaf)) + '$') -and @($CommandLineArgument | Where-Object { $_ -match '^[-/]+noe' }).Count -eq 0)
 }
 
 # Invoke-OZOSupportDoctor function
