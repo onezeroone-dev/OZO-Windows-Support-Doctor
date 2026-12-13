@@ -597,7 +597,13 @@ Describe "ozo-windows-support-doctor functions" {
         BeforeEach {
             Mock Test-OZOUpdateCatalog { $true }
             Mock Import-OZOPSWindowsUpdate { [PSCustomObject]@{ Imported = $true; Reason = "" } }
-            Mock Get-WindowsUpdate { $global:OZOSearchWhatIf = [Boolean]$WhatIfPreference; [PSCustomObject]@{ KB = "KB1"; Title = "One" } }
+            # The default search writes one Collection[PSObject] holding one update, the real module's shape; the unary comma keeps it whole
+            Mock Get-WindowsUpdate {
+                $global:OZOSearchWhatIf = [Boolean]$WhatIfPreference
+                $Found = New-Object -TypeName "System.Collections.ObjectModel.Collection[PSObject]"
+                $Found.Add([PSCustomObject]@{ KB = "KB1"; Title = "One" })
+                , $Found
+            }
         }
         AfterEach {
             Remove-Variable -Name OZOSearchWhatIf -Scope Global -ErrorAction SilentlyContinue
@@ -657,6 +663,36 @@ Describe "ozo-windows-support-doctor functions" {
             Mock Install-WindowsUpdate { $Update = [PSCustomObject]@{ KB = "KB1"; Title = "One"; Result = "Failed"; RebootRequired = $false }; $Update; $Update; $Update }
             (Install-OZOWindowsUpdate).Status | Should -Be "Failed"
             @($global:OZOLog | Where-Object { $_ -like "*Unable to install Windows update KB1 One*" }).Count | Should -Be 1
+        }
+        # Each update keeps its own latest result, so one update's success can't hide another's failure or restart (Contesta's final run, finding 1)
+        It "IU9 two updates written once per stage keep their own results: the failed one warns, the installed one doesn't, and the restart isn't lost" {
+            Mock Install-WindowsUpdate {
+                $One = [PSCustomObject]@{ KB = "KB1"; Title = "One"; Result = "Failed"; RebootRequired = $true }
+                $Two = [PSCustomObject]@{ KB = "KB2"; Title = "Two"; Result = "Installed"; RebootRequired = $false }
+                $One; $One; $One; $Two; $Two; $Two
+            }
+            $Result = Install-OZOWindowsUpdate
+            $Result.Status | Should -Be "Failed"
+            $Result.RestartNeeded | Should -BeTrue
+            @($global:OZOLog | Where-Object { $_ -like "*Unable to install Windows update KB1 One*" }).Count | Should -Be 1
+            @($global:OZOLog | Where-Object { $_ -like "*KB2*" -and $_ -like "*Unable to install*" }).Count | Should -Be 0
+        }
+        # The last stage's result is the outcome, even if a future module writes a distinct object per stage (Contesta's final run, finding 2)
+        It "IU10 an update written as three distinct stage objects takes the last stage's result" {
+            Mock Install-WindowsUpdate {
+                [PSCustomObject]@{ KB = "KB1"; Title = "One"; Result = "Accepted"; RebootRequired = $false }
+                [PSCustomObject]@{ KB = "KB1"; Title = "One"; Result = "Downloaded"; RebootRequired = $false }
+                [PSCustomObject]@{ KB = "KB1"; Title = "One"; Result = "Failed"; RebootRequired = $false }
+            }
+            (Install-OZOWindowsUpdate).Status | Should -Be "Failed"
+            @($global:OZOLog | Where-Object { $_ -like "*Unable to install Windows update KB1 One*" }).Count | Should -Be 1
+        }
+        # The default search writes the real collection, so this keeps the bare-object shape covered (Contesta's final run, note 3)
+        It "IU11 a search that writes one bare update object, not a collection, still counts and names it" {
+            Mock Get-WindowsUpdate { [PSCustomObject]@{ KB = "KB1"; Title = "One" } }
+            Mock Install-WindowsUpdate { [PSCustomObject]@{ KB = "KB1"; Title = "One"; Result = "Installed"; RebootRequired = $false } }
+            (Install-OZOWindowsUpdate).Status | Should -Be "Succeeded"
+            Get-OZOLogText | Should -Match "Found 1 pending Windows updates: KB1 One\."
         }
     }
 

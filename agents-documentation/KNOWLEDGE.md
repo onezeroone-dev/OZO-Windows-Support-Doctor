@@ -14,12 +14,14 @@ only what's specific to this script.
   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1`.
   From an agent's Bash tool:
   `env -u PSModulePath powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Tests\Invoke-UnitTests.ps1'`.
-  186 tests (File 17, Functions 112, Script 57), all pass, exit 0, about
-  3 minutes (Script.Tests starts about 60 child `powershell.exe` runs).
+  189 tests (File 17, Functions 115, Script 57), all pass, exit 0, about
+  2-3 minutes (Script.Tests starts about 60 child `powershell.exe` runs).
   **Verified** 2026-12-13 (Pshelly, 5.1.26100.9818, Pester 6.2.0), after
-  the lab run's fix (IU6-IU8 new; 183 after Contesta's second audit,
+  IU9-IU11 for Contesta's final run (`reviews/contesta-final-2026-12-13.md`:
+  IU9 kills F04, IU10 kills F05). IU6-IU8 came with the lab run's fix
+  (183 after Contesta's second audit,
   `reviews/contesta-audit-2-2026-12-13.md`). Against the pre-fix script
-  (`41b4c78`), IU6, IU7, IU8 and U3 fail (182 of 186 pass). The suite is 5.1 only; PowerShell 7 is
+  (`41b4c78`), IU6, IU7, IU8 and U3 fail (182 of 186 pass, checked before IU9-IU11 existed). The suite is 5.1 only; PowerShell 7 is
   covered only by F2 (the script parses there) and the lint run.
 - **Mutants** (Contesta's driver and IDs, `%TEMP%\contesta-wsd\tools\`;
   Pshelly's re-check 2026-12-12 ran each mutant in its own repo copy and
@@ -170,8 +172,8 @@ From `Save-Module` into an empty temp folder, never imported, folder deleted
   junctions under TestDrive (`%TEMP%`); its `BeforeAll` runs the real
   Get-OZOReparsePoint on the TestDrive root and, if `%TEMP%` is reached
   through a link or junction, they skip with the reason rather than fail
-  misleadingly. The seven `What if:` lines a run prints (RP2, NA5, IU1,
-  RC3) can't be suppressed: `ShouldProcess` writes them straight to the host
+  misleadingly. The eight `What if:` lines a run prints (four from RP2,
+  one each from NA5, IU1, IU6 and RC3) can't be suppressed: `ShouldProcess` writes them straight to the host
   UI, past every redirection including `*>$null` (checked on 5.1); RC3 sets
   a stand-in `$env:COMPUTERNAME` so the record doesn't name the real host.
 - `Tests/Unit/Script.Tests.ps1`: real `powershell.exe -File` runs of a sandbox

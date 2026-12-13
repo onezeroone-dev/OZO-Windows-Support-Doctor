@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (Pshelly, Contesta's final-run findings 1-4)
+
+- Tests only, no script change: IU9 (two updates, KB1 failed with restart then KB2 installed: Failed, one KB1 warning, none for KB2, restart kept), IU10 (three distinct stage objects, last is Failed), IU11 (bare search object still counted). Default search mock now the real one-collection shape; IU1-IU5 unchanged in meaning.
+- Mutants in temp copies, Install context only: F04 survives the old tests (12/12), killed by IU9; F05 survives the old tests, killed by IU10; F00 control 15/15.
+- Full suite on 5.1.26100.9818, Pester 6.2.0: 189 passed, exit 0, 105.97 s; eight `What if:` lines (KNOWLEDGE corrected). PSScriptAnalyzer 0.
+
 ## 2026-12-13 (Contesta, final run before release)
 
 - Official run at abbf436 on 5.1.26100.9818, Pester 6.2.0: 186/186, exit 0, 106.91 s. PSScriptAnalyzer 1.25.0: 0 on 5.1 and pwsh 7.6.11. Verdict: green and sound (`reviews/contesta-final-2026-12-13.md`).
