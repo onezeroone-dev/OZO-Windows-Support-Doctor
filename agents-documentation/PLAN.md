@@ -19,12 +19,12 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
   grouped must fix / should fix / consider. Plan section (b). Done 2026-12-12:
   [reviews/m2-code-review-2026-12-12.md](reviews/m2-code-review-2026-12-12.md),
   PaulBlart's security review and Linny's policy answers in `reviews/`; scope D5
-- [ ] **M3: Comments and documentation pass with Commela**: plan section (c)
-- [ ] **M4: Automated test suite (CRITICAL, missing)**: plan section (d)
+- [x] **M3: Comments and documentation pass with Commela**: done 2026-12-13 (help block, comments, README, Lawra's licence texts, credits; screenshot replacement waits for the lab run). Plan section (c)
+- [~] **M4: Automated test suite**: Pester unit suite since 1.1.0 (2026-12-12), 183 tests; Contesta's re-audit green and sound (2026-12-13). Still to do: the lab run. Plan section (d)
 - [~] **M5: Windows health maintenance tasks (branch
   `feature/windows-health-maintenance-tasks`)**: `CheckDiskFreeSpace` and
-  `CheckPendingReboot` written by the human; still needed: review fixes,
-  tests, README and CHANGELOG, version bump. Plan section (e)
+  `CheckPendingReboot` written by the human; review fixes, tests, README,
+  CHANGELOG and version 1.1.0 done (2026-12-12/13); release still to do. Plan section (e)
 
 ## Plan variants
 
