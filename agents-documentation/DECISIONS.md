@@ -93,3 +93,27 @@ Reviews: `reviews/m2-code-review-2026-12-12.md` (Pshelly),
   under 10% free, or another fixed drive under 5 GB or under 10%;
   informational, doesn't change the exit code.
 - **Version:** 1.1.0 (new checks, a new opt-out switch, fixes).
+
+## D6: Pshelly's departures from D5, accepted (2026-12-12, consultant; for the human to review)
+
+- The Windows Update `RebootRequired` registry key counts as a fallback when
+  the Windows Update API call throws.
+- DISM's `RestartNeeded` and an installed update's `RebootRequired` also
+  count towards 3010.
+- A pending restart without `-Reboot` exits 3010 under `-WhatIf` too: the
+  restart is pending whether or not this run changed anything.
+- A failed disk query is a Warning (the disk check stays informational).
+- Network: a failed disable, or a re-enable that fails twice, fails the task
+  (exit 1); an adapter not Up within 60 seconds, or a non-zero DHCP renewal
+  result, is a Warning.
+- Log text: failure lines carry the error message; new lines
+  `These tasks failed: <list>.` and `Detected a pending reboot: <signals>.`
+- OZOLogger stays in `#Requires` without a pin (the human's own signed
+  module); only PSWindowsUpdate is pinned.
+- Not done this cycle: a pending-restart check before the repairs; skipping
+  the adapter reset under PowerShell remoting (probably refused already by
+  the interactive check, a Hypothesis).
+- **Highest-risk assumption, for the lab:** the SFC task fails on any
+  non-zero exit code. If SFC returns non-zero after a successful repair,
+  operators see a false exit 1. Check on the lab client VM when the human
+  asks for a lab run.
