@@ -37,4 +37,7 @@ anyone new. Commela builds the credits in the repo's root README from this
 list, so keep it accurate and don't remove past contributors.
 
 - Claude (consultant): onboarding setup and coordination
-- Pshelly: PowerShell expert; onboarding plan
+- Pshelly: PowerShell expert; onboarding plan, M2 review, 1.1.0 rewrite and unit suite
+- PaulBlart: security reviews of 1.0.0 and 1.1.0
+- Linny: maintenance sequence, pending-reboot signals and disk thresholds
+- Contesta: test audit and mutation testing of 1.1.0

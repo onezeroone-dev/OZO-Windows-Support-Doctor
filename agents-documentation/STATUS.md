@@ -1,68 +1,60 @@
 # Status: resume here
 
-Last handoff: 2026-12-04
+Last handoff: 2026-12-12
 
-Onboarding, with feature work in progress. The working branch
-`feature/windows-health-maintenance-tasks` adds two new health checks to
-the script (about 57 lines): `CheckDiskFreeSpace`, run first, which warns
-when a fixed disk has under 10% free; and `CheckPendingReboot`, run after
-Windows Updates, which logs whether a reboot is pending (Component Based
-Servicing, Windows Update, or pending file renames). Neither is in the
-README or CHANGELOG yet, and the version is still 1.0.0. Pshelly read the
-script and docs, ran PSScriptAnalyzer and wrote the onboarding plan
-([plans/ozo-windows-support-doctor-onboarding-plan-1.md](plans/ozo-windows-support-doctor-onboarding-plan-1.md)).
-No code or project docs were changed. There is **no automated test suite**
-(critical).
+**Mid-cycle on 1.1.0, not released.** The human asked the consultant
+(2026-12-12) to bring this script up to standard independently, deciding
+questions and flagging them for review (D3). Done this session: `development`
+created from the feature branch (D2), `.gitattributes`; Pshelly's M2 review,
+PaulBlart's security review and Linny's policy answers (`reviews/`); fix
+scope D4-D6; Pshelly's rewrite to plain functions with a 142-test unit suite
+(version 1.1.0: the two new checks, DISM before SFC, physical adapters only
+with an RDP skip and `-SkipNetworkAdapterReset`, PSWindowsUpdate pinned and
+signature-checked, exit codes 0/1/3010, fixed 32-bit relaunch); PaulBlart's
+second read (D7: R2-L1 and R2-L3 to fix). Contesta's audit:
+**green with gaps** (142/142; error-path and one fail-open
+mutant survive; `reviews/contesta-audit-2026-12-12.md`, recorded by the
+consultant because her job ended before she wrote it).
 
 ## Blocker
 
-None. The plan is a draft awaiting the human's approval.
+None.
 
 ## Next steps
 
-1. Ask the human to approve (or amend) the plan, and whether the two new
-   checks are finished in intent or still being written.
-2. M2, code review (Pshelly), plan section (b): review the branch's two new
-   methods first (they are what will merge next), then the rest of the
-   script. Start with the must-fix candidates in KNOWLEDGE.md.
-3. Ask Linny about the maintenance sequence and pending-reboot signals, and
-   PaulBlart about running a third-party update module elevated (plan,
-   Teammates).
-4. M5, finish the branch work: README task list, CHANGELOG entry, version
-   bump (1.1.0 suits new, additive checks), with tests for both methods.
-5. M4 tests, then M3 with Commela.
+1. **Pshelly, one job:** D7 fixes, test first: accept PSWindowsUpdate only
+   from `<ProgramFiles>\WindowsPowerShell\Modules`, folder and parents not
+   links (R2-L1, test in `reviews/security-review-2-2026-12-12.md`); README
+   install lines with `-Scope AllUsers -Repository PSGallery` (R2-L3); plus
+   Contesta's findings 1-14 (`reviews/contesta-audit-2026-12-12.md`; 2,
+   fail-open, first). Add the R1-R5 harness limit to KNOWLEDGE.md.
+   Unit command and counts: KNOWLEDGE.md.
+2. **Contesta** re-audits after step 1.
+3. **Commela** (M3, SF14): help block (`.SYNOPSIS`, `.EXAMPLE`, `.OUTPUTS`
+   with exit codes), README wording, screenshot alt text, comment style,
+   README credits from the Contributors list. **Lawra:** `.COPYRIGHT`
+   (GPL-2.0-only, holder and years), the README's Sonic thanks (keep
+   unchanged if present; `knowledge/copyright-and-licensing.md`),
+   `SECURITY.md` (house template), whether the README should name
+   PSWindowsUpdate as a third-party dependency under its own terms.
+4. Then `merge-release` (public repo: tag v1.1.0), the human publishes with
+   OZO-Publish-PowerShell 2.0.0, the consultant verifies. Ask the human first
+   whether a lab run comes before release (step 5). The old branch
+   `feature/windows-health-maintenance-tasks` is the human's to delete.
+5. **Lab (only when the human asks):** the assumptions in KNOWLEDGE.md "Not
+   verified", above all whether SFC exits non-zero after a successful repair
+   (the script would then report a false failure), and the shape of
+   PSWindowsUpdate's result objects.
 
 ## Done but unverified
 
-- The branch's `CheckDiskFreeSpace` and `CheckPendingReboot` have not been
-  run or tested by an agent.
+- Everything runs against mocks and a stub PSWindowsUpdate; no real run yet.
 
-## Open questions
+## Open questions (for the human to review)
 
-- Should a detected pending reboot change anything (for example, reboot
-  only when one is pending), or stay informational?
-- Is cycling every active network adapter wanted when the script may be run
-  over a remote session? See KNOWLEDGE.md.
-
-## Found from another repo (2026-12-12)
-
-While fixing the same pattern in OZO-Windows-Event-Log-Provider-Setup
-(its DECISIONS D7), Pshelly read this script's 32-bit-to-64-bit relaunch
-(line 89 of `ozo-windows-support-doctor.ps1`) and found, **by reading only (not tested here)**:
-
-- `Start-Process -Wait` without `-PassThru` drops the child's exit code, so
-  the parent can't report the child's failure.
-- The `powershell.exe` path is built from `$Env:SystemRoot`, which unelevated code can
-  redirect (PaulBlart's L2 in that repo); use the Windows API folder paths.
-- `-NonInteractive` is always passed, so `-Confirm` can never prompt in the
-  child.
-- `-WindowStyle Hidden` with `-NoNewWindow` probably hides the shared
-  console window (Inferred).
-- No parameters are passed on at all, and `$MyInvocation` is used inside a
-  class method, so it may not hold the script path (Hypothesis).
-- No guard against a relaunch loop.
-
-The fixed, tested version to copy is in
-`OZO-Windows-Event-Log-Provider-Setup/ozo-windows-event-log-provider-setup.ps1`
-(the relaunch functions, tests R1-R5 and W64a-c). Add a failing test first,
-as for any bug fix.
+Every DECISIONS.md entry marked "For the human to review" (D5-D7), above
+all: exit codes 0/1/3010 (were always 0); DISM before SFC; physical adapters
+only and the RDP skip; a missing or unverified PSWindowsUpdate fails only
+the update task (and needs a script release to raise the pin);
+`-AcceptAll` scope unchanged (PaulBlart L1); OZOLogger left unpinned
+(R2-L2).
