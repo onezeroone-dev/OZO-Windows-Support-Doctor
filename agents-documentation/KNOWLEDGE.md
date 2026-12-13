@@ -14,10 +14,12 @@ only what's specific to this script.
   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1`.
   From an agent's Bash tool:
   `env -u PSModulePath powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Tests\Invoke-UnitTests.ps1'`.
-  183 tests (File 17, Functions 109, Script 57), all pass, exit 0, about
-  3-4 minutes (Script.Tests starts about 60 child `powershell.exe` runs).
+  186 tests (File 17, Functions 112, Script 57), all pass, exit 0, about
+  3 minutes (Script.Tests starts about 60 child `powershell.exe` runs).
   **Verified** 2026-12-13 (Pshelly, 5.1.26100.9818, Pester 6.2.0), after
-  Contesta's second audit (`reviews/contesta-audit-2-2026-12-13.md`). The suite is 5.1 only; PowerShell 7 is
+  the lab run's fix (IU6-IU8 new; 183 after Contesta's second audit,
+  `reviews/contesta-audit-2-2026-12-13.md`). Against the pre-fix script
+  (`41b4c78`), IU6, IU7, IU8 and U3 fail (182 of 186 pass). The suite is 5.1 only; PowerShell 7 is
   covered only by F2 (the script parses there) and the lint run.
 - **Mutants** (Contesta's driver and IDs, `%TEMP%\contesta-wsd\tools\`;
   Pshelly's re-check 2026-12-12 ran each mutant in its own repo copy and
@@ -42,8 +44,9 @@ only what's specific to this script.
 - **Lint:** `Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1`
   (Error and Warning): 0 findings on 5.1 and on pwsh 7.6.11, PSScriptAnalyzer
   1.25.0. **Verified** 2026-12-12.
-- No integration suite yet. Lab-only checks are listed under "Not verified"
-  below.
+- No integration suite yet. The first real run (lab client, 2026-12-13) is
+  under "Verified in the AD lab" below; what's still open is under "Not
+  verified".
 
 ## Architecture and key facts
 
@@ -125,8 +128,33 @@ From `Save-Module` into an empty temp folder, never imported, folder deleted
   (Inferred).
 - The DLL contains the strings `Result`, `RebootRequired`, `Installed`,
   `Failed`, `Downloaded`, `Accepted`, `Aborted`, `InstalledWithErrors`. The
-  script treats `Failed` and `Aborted` as failures (Inferred mapping; the
-  object shape is a Hypothesis until the lab run).
+  script treats `Failed` and `Aborted` as failures (Inferred mapping: no
+  update failed in the lab).
+- **`Get-WindowsUpdate` writes one object: a
+  `System.Collections.ObjectModel.Collection[PSObject]` holding every update
+  found**, not one object per update. `@(Get-WindowsUpdate).Count` is 1 with
+  four updates pending, and that object's `KB` and `Title` don't exist, so
+  1.1.0 before the fix logged "Found 1 pending Windows updates: ." (seen in
+  the real run). The script now unrolls it with `| ForEach-Object { $_ }`.
+  With no updates pending it writes nothing (`@(Get-WindowsUpdate).Count` is
+  0); the script also handles an empty collection (IU7). **Verified**
+  2026-12-13 in the AD lab (Pshelly).
+  v1.0.0 wasn't affected: it only cast the result to `[Boolean]`.
+- **`Install-WindowsUpdate` writes one `PSWindowsUpdate.WindowsUpdateJob`
+  (a COM object) per update per stage**: KB5007651 alone came back three
+  times, each with `X` = 3, `ChooseResult` Accepted, `DownloadResult`
+  Downloaded, `InstallResult` Installed, `Result` Installed (String),
+  `RebootRequired` False (Boolean), `KB`, `Title`, `Size`, `Status` `ADI----`.
+  All three held the final state, so they're probably the same object
+  written once per stage (Inferred). The script now keeps the last result per
+  update (by KB and title), so a failure is logged once (IU8). **Verified**
+  2026-12-13 in the AD lab (Pshelly), installed as SYSTEM from a scheduled
+  task.
+- `Get-WindowsUpdate` has a `-WhatIf` parameter; whether it honours it
+  wasn't tested (the script turns WhatIf off for the search).
+- The search works in a PowerShell Direct session as
+  `CONTOSO\Administrator` (four updates found); installs were only run from
+  scheduled tasks. **Verified** 2026-12-13.
 
 ## Test design
 
@@ -173,23 +201,104 @@ From `Save-Module` into an empty temp folder, never imported, folder deleted
     Tried 2026-12-12 (Pshelly, 5.1): a `#Requires` module that calls a
     function or a script block while loading, or whose manifest has
     `RequiredModules = 'PowerShellGet'`, still exits 3; only
-    `#Requires -Modules PowerShellGet` itself gave 0. Kept as a guard; the
-    lab run is where it would show.
+    `#Requires -Modules PowerShellGet` itself gave 0. Kept as a guard.
+    **The lab run didn't trigger it either** (2026-12-13, OZOLogger 1.2.1
+    and the real PSWindowsUpdate 2.2.1.5): a copy without the
+    `SetShouldExit` line exited 1 (refused, from PowerShell Direct) and 3010
+    (`-WhatIf -SkipNetworkAdapterReset` with a pending restart, after a real
+    update search), the same as the real script. So M59 is equivalent with
+    today's modules; the guard is cheap and stays.
   - `Get-OZORegistryValue` H5 reads the real, read-only HKLM `CurrentBuild`
     (accepted, finding 13).
   - Test-OZOProcessScript is tested through its `-CommandLineArgument`
     parameter (H7); the default, `GetCommandLineArgs()`, is exercised by
     every Script.Tests run.
 
+## Verified in the AD lab (2026-12-13, Pshelly)
+
+Client `WIN-4AEOJJVTM8K` (Windows 11 Enterprise Evaluation 24H2, build
+26100.1742 at the start, Windows PowerShell 5.1.26100.1591), joined to
+`contoso.com`, as `CONTOSO\Administrator`. How to drive the client
+interactively is in `~/Git/Orchestrator/claude/labs/ozo-ad-lab.md`
+("Support Doctor lab run"). **Verified** unless marked.
+
+- **Running interactively:** one-time autologon of `CONTOSO\Administrator`,
+  then a scheduled task for that user with `-LogonType Interactive
+  -RunLevel Highest`, which opens a visible elevated console in session 1.
+  Runs 1 and 2 used a wrapper in that console that starts `powershell.exe
+  -NoProfile -ExecutionPolicy Bypass -File <script>` (`UseShellExecute`
+  false, same console) and records its exit code; runs 3 and 4 were typed at
+  a `PS C:\Scripts>` prompt (keystrokes sent by a second elevated task). In such
+  a task `[Environment]::UserInteractive` is True and `SESSIONNAME` is empty.
+- **Install:** `Install-Module PSWindowsUpdate -RequiredVersion 2.2.1.5
+  -Repository PSGallery -Scope AllUsers` (with `-Force`, because PSGallery is
+  Untrusted on a fresh build and remoting can't answer the prompt; an
+  operator gets the prompt) put it in
+  `C:\Program Files\WindowsPowerShell\Modules\PSWindowsUpdate\2.2.1.5`.
+  `Install-Module OZOLogger -Repository PSGallery -Scope AllUsers -Force`
+  kept OZOLogger 1.2.1 (the lab build had installed it; the Gallery's
+  newest). The four code files pass `Test-OZOModuleSignature` (Valid,
+  timestamped, thumbprint `44F9A4D2...785BC3`), and
+  `Import-OZOPSWindowsUpdate` returns Imported True and imports that copy by
+  path (functions loaded from the script, child `powershell.exe`).
+- **`[Environment]::UserInteractive` is False in a PowerShell Direct
+  session** and in its child `powershell.exe` (C9): the script refuses there
+  (event "Please run this script in an interactive session.", exit 1). WinRM
+  wasn't tried; it uses the same remoting host as PowerShell Direct
+  (Inferred to behave the same).
+- **Run 1** (pre-fix script `41b4c78`, no switches, 47 minutes): disk
+  Succeeded (102.58 GB of 126.85 GB free); DISM RestoreHealth Succeeded (13.5
+  minutes); SFC Succeeded; DNS flush Succeeded; one physical adapter
+  (`Ethernet`, Hyper-V) renewed, disabled and re-enabled, Succeeded; Group
+  Policy Succeeded (11 s, no log-off prompt); Windows updates logged "Found 1
+  pending Windows updates: ." (the bug above; four were pending), installed
+  all four (Security platform, MSRT, Defender intelligence, 2026-09
+  cumulative update; 30 minutes) and Succeeded; pending reboot: CBS and
+  Windows Update (`PendingFileRenameOperations` logged as Information).
+  **Exit code 3010.**
+- **SFC after a real repair exits 0 (D6 settled).** Before run 1,
+  `C:\Windows\System32\calc.exe` was altered (16 bytes appended after
+  `takeown` and `icacls`). In run 1, CBS.log shows "Hashes for file member
+  'calc.exe' do not match", "Repairing file ... calc.exe from store" and
+  "Repair complete", the file's hash is back to the original, and the task
+  logged "Repaired Windows (SFC).", so `sfc.exe /scannow` exited 0: no false
+  exit 1. Also, `sfc /verifyfile=<file>` exits 0 both for a clean file and
+  for one with a violation, so SFC's exit code doesn't report what it found.
+  Whether `/scannow` exits non-zero when it *can't* repair is unknown
+  (Hypothesis: also 0, so the SFC task's failure branch would be rare).
+- **Run 2** (`-WhatIf -SkipNetworkAdapterReset`, restart pending): pre-fix
+  script, the M59 copy and the fixed script all exited **3010**, with no
+  DISM, SFC, flush, gpupdate or install. The fixed script logged "Found 3
+  pending Windows updates: KB4052623 ...; KB5007651 ...; KB5129195 ...".
+- **Run 3** (fixed script, typed at the prompt): every task Succeeded; it
+  found and installed 4 updates (Defender platform, Security platform, the
+  2026-12 .NET Framework and cumulative updates), named in the log, so the
+  fixed search and result handling ran for real ("Installed Windows
+  updates."); DISM took
+  20 minutes after the cumulative update; pending reboot CBS and Windows
+  Update; exit 3010 (Inferred from the log: the console session locked before
+  the exit code was read).
+- **Restarts:** the cumulative updates restarted the client twice; the
+  pending-reboot signals were gone afterwards.
+- **Run 4** (fixed script, typed at the prompt after the restarts; the
+  README screenshot): every task Succeeded, "Found no pending Windows
+  updates.", "No pending reboot detected." (with
+  `PendingFileRenameOperations` logged as Information only), DISM 14
+  minutes, SFC 3 minutes; `$LASTEXITCODE` typed afterwards showed **0**.
+  Typed at the prompt, the script isn't the process's `-File` target, so
+  `SetShouldExit` isn't called and `exit 0` sets `$LASTEXITCODE` as usual.
+- **Exit codes seen for real:** 1 (refused under PowerShell Direct), 3010
+  (runs 1 and 2), 0 (run 4).
+
 ## Not verified (lab client VM, when the human asks)
 
-- `sfc.exe` exit codes after a successful repair (the script fails the task
-  on any non-zero code). **Hypothesis**.
-- `Install-WindowsUpdate` result objects (`Result`, `RebootRequired`) and
-  whether `Get-WindowsUpdate` honours `-WhatIf` (the script doesn't rely on
-  it). **Hypothesis**.
-- `[Environment]::UserInteractive` in a WinRM session (C9). **Hypothesis**.
 - `gpupdate /force` stopping at a log-off prompt with a shared console (C2).
-  **Inferred**.
-- The real module passing `Test-OZOModuleSignature` after `Install-Module`
-  (the Gallery package passed `Get-AuthenticodeSignature`, as above).
+  **Inferred**; it didn't prompt in the lab.
+- `sfc /scannow`'s exit code when it finds a violation it can't repair.
+  **Hypothesis** (above).
+- An update whose `Result` is `Failed` or `Aborted` (none failed in the lab).
+  **Inferred** mapping.
+- Whether `Get-WindowsUpdate` honours `-WhatIf` (the script doesn't rely on
+  it).
+- A Remote Desktop session (`SESSIONNAME` `RDP-*`) skipping the adapter reset;
+  RDP from Claude's shell doesn't work in the lab.

@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (Pshelly, lab run on the rebuilt AD lab)
+
+- First real runs on the Windows 11 client (`WIN-4AEOJJVTM8K`): PSWindowsUpdate 2.2.1.5 installed for all users, passes the signature check, imported by path. Exit codes 1, 3010 and 0 all seen for real.
+- D6 settled: SFC exited 0 after really repairing an altered `calc.exe`. M59 not triggered by the real modules (`SetShouldExit` kept as a guard).
+- Bug found and fixed test first: `Get-WindowsUpdate` writes one collection, so the log said "Found 1 pending Windows updates: ."; `Install-WindowsUpdate` writes each update once per stage. IU6-IU8 new; 186 pass, PSScriptAnalyzer 0. D8 for the human to review.
+- New screenshot of a 1.1.0 run (lab account, `C:\Scripts`), README alt text and caption updated for Commela to polish.
+
 ## 2026-12-13 (consultant, independent cycle continued)
 
 - Agents: consultant, Pshelly (D7, Contesta's findings, test hardening, log wording), Contesta (re-audit), Lawra (licensing, SECURITY.md), Commela (M3 docs pass).

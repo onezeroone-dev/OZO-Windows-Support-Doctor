@@ -15,9 +15,9 @@ OZO Windows Support Doctor is a Windows PowerShell script for the people who sup
 A task that fails doesn't stop the tasks after it.
 
 ## Screenshot
-<img src="ozo-windows-support-doctor.png" width="600" alt="An Administrator Windows PowerShell window showing a run of version 1.0.0: SFC finds no integrity violations, DISM repairs Windows, the DNS cache is flushed, four network adapters are disabled and re-enabled, Windows updates are installed, and the script recommends rebooting because the Reboot parameter wasn't given.">
+<img src="ozo-windows-support-doctor.png" width="600" alt="An Administrator Windows PowerShell window showing a run of version 1.1.0 on a test computer: drive C: has 82.07 GB free, DISM repairs Windows, SFC finds no integrity violations, the DNS cache is flushed, the Ethernet adapter's address is renewed and the adapter is disabled and re-enabled, Group Policy is refreshed, no Windows updates are pending, and no reboot is pending.">
 
-The screenshot shows version 1.0.0. Version 1.1.0 also checks disk space first, runs DISM before SFC, and resets only physical network adapters.
+The screenshot shows version 1.1.0 on a test computer with nothing to install and no restart pending, so the run exits with 0.
 
 ## Prerequisites
 This script requires Windows PowerShell 5.1 and two PowerShell modules from the [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1): `OZOLogger` and `PSWindowsUpdate`.

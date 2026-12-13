@@ -1131,9 +1131,9 @@ Function Install-OZOWindowsUpdate {
         # Return
         return (New-OZOTaskResult -Task "Windows updates" -Status "Failed")
     }
-    # Try to search for pending updates; the search only reads, so it runs under -WhatIf too
+    # Try to search for pending updates; the search only reads, so it runs under -WhatIf too; Get-WindowsUpdate writes every update it found as one collection, which ForEach-Object unrolls into one object per update
     Try {
-        $Available = @(& { $WhatIfPreference = $false; Get-WindowsUpdate -ErrorAction Stop })
+        $Available = @(& { $WhatIfPreference = $false; Get-WindowsUpdate -ErrorAction Stop } | ForEach-Object { $_ })
         # Success
     } Catch {
         # Failure; warn
@@ -1157,7 +1157,7 @@ Function Install-OZOWindowsUpdate {
     }
     # Try to install the updates
     Try {
-        $Results = @(Install-WindowsUpdate -AcceptAll -IgnoreReboot -ErrorAction Stop)
+        $Results = @(Install-WindowsUpdate -AcceptAll -IgnoreReboot -ErrorAction Stop | ForEach-Object { $_ })
         # Success
     } Catch {
         # Failure; warn
@@ -1168,8 +1168,15 @@ Function Install-OZOWindowsUpdate {
     # Set the status until an update fails, and whether a restart is needed
     [String] $Status = "Succeeded"
     [Boolean] $Restart = $false
+    # Keep the last result of each update; Install-WindowsUpdate writes each update once per stage (accept, download, install), and the last one holds the outcome
+    $Latest = [System.Collections.Specialized.OrderedDictionary]::new()
     # Iterate over the results
     ForEach ($Update in $Results) {
+        # Keep this result as the update's latest
+        $Latest[([String](Get-OZOPropertyValue -InputObject $Update -Name "KB") + " " + [String](Get-OZOPropertyValue -InputObject $Update -Name "Title")).Trim()] = $Update
+    }
+    # Iterate over the updates' latest results
+    ForEach ($Update in $Latest.Values) {
         # Get the update's result
         [String] $Result = Get-OZOPropertyValue -InputObject $Update -Name "Result"
         # Determine if the update needs a restart

@@ -127,6 +127,9 @@ Function Get-OZODefaultFake {
 # class methods (version 1.0.0) and functions reach the same object, and report every call on standard output as a "CALL" line.
 # Fakes of commands that honour -WhatIf in Windows (Disable-NetAdapter, Enable-NetAdapter, Clear-DnsClientCache, Invoke-CimMethod, Restart-Computer)
 # honour it too; the others (Start-Process and Repair-WindowsImage on 5.1, PSWindowsUpdate's cmdlets, unknown) don't, so the script must not rely on them.
+# The PSWindowsUpdate fakes write what the real 2.2.1.5 writes (lab run, 2026-12-13): Get-WindowsUpdate one Collection[PSObject] holding every update
+# found, or nothing when there are none (the unary comma keeps it whole; Write-Output -NoEnumerate is ignored in a 5.1 script function), and
+# Install-WindowsUpdate each update object three times, once per stage (accept, download, install).
 $script:OZOStub = @'
 # --- TEST STUBS (Tests\Support\OZOTestSupport.ps1): every command that reads or changes the machine is replaced ---
 If ([String]::IsNullOrEmpty($env:OZO_FAKE)) { [Console]::WriteLine("STUB GUARD: OZO_FAKE isn't set"); exit 99 }
@@ -215,8 +218,8 @@ Function Enable-NetAdapter {
 }
 Function Test-NetConnection { Param ($ComputerName, $CommonTCPPort, $Port, $WarningAction, $ErrorAction, $InformationLevel) Write-OZOStubCall ("Test-NetConnection " + $ComputerName); [PSCustomObject]@{ ComputerName = $ComputerName; TcpTestSucceeded = [Boolean](Get-OZOStubFake).CatalogReachable } }
 Function Import-OZOPSWindowsUpdate { $F = Get-OZOStubFake; Write-OZOStubCall "Import-OZOPSWindowsUpdate"; [PSCustomObject]@{ Imported = [Boolean]$F.PswuImported; Reason = [String]$F.PswuReason } }
-Function Get-WindowsUpdate { Param ($ErrorAction) $F = Get-OZOStubFake; Write-OZOStubCall ("Get-WindowsUpdate WhatIf=" + [Boolean]$WhatIfPreference); If (-not [String]::IsNullOrEmpty($F.GetUpdateThrows)) { throw $F.GetUpdateThrows }; ForEach ($U in @($F.Updates)) { [PSCustomObject]@{ KB = $U.KB; Title = $U.Title } } }
-Function Install-WindowsUpdate { Param ([Switch] $AcceptAll, [Switch] $IgnoreReboot, $ErrorAction) $F = Get-OZOStubFake; Write-OZOStubCall ("Install-WindowsUpdate AcceptAll=" + [Boolean]$AcceptAll + " IgnoreReboot=" + [Boolean]$IgnoreReboot); If ($F.InstallThrows) { throw "Fake install failure." }; ForEach ($U in @($F.UpdateResults)) { [PSCustomObject]@{ KB = $U.KB; Title = $U.Title; Result = $U.Result; RebootRequired = [Boolean]$U.RebootRequired } } }
+Function Get-WindowsUpdate { Param ($ErrorAction) $F = Get-OZOStubFake; Write-OZOStubCall ("Get-WindowsUpdate WhatIf=" + [Boolean]$WhatIfPreference); If (-not [String]::IsNullOrEmpty($F.GetUpdateThrows)) { throw $F.GetUpdateThrows }; $Found = New-Object -TypeName "System.Collections.ObjectModel.Collection[PSObject]"; ForEach ($U in @($F.Updates)) { $Found.Add([PSCustomObject]@{ KB = $U.KB; Title = $U.Title }) }; If ($Found.Count -gt 0) { , $Found } }
+Function Install-WindowsUpdate { Param ([Switch] $AcceptAll, [Switch] $IgnoreReboot, $ErrorAction) $F = Get-OZOStubFake; Write-OZOStubCall ("Install-WindowsUpdate AcceptAll=" + [Boolean]$AcceptAll + " IgnoreReboot=" + [Boolean]$IgnoreReboot); If ($F.InstallThrows) { throw "Fake install failure." }; ForEach ($U in @($F.UpdateResults)) { $Update = [PSCustomObject]@{ KB = $U.KB; Title = $U.Title; Result = $U.Result; RebootRequired = [Boolean]$U.RebootRequired }; $Update; $Update; $Update } }
 Function Test-Path {
     [CmdletBinding()] Param ([Parameter(Position = 0)] $Path, $LiteralPath, $PathType)
     $Target = [String]$LiteralPath

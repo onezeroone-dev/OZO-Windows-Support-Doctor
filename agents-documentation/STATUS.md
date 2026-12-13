@@ -2,8 +2,8 @@
 
 Last handoff: 2026-12-13
 
-**1.1.0 on `development` is code- and docs-complete, waiting for a lab run,
-then release.** The human asked the consultant to work independently (D3),
+**1.1.0 on `development` is code- and docs-complete and has had its lab run;
+next Commela's check, Contesta's final run, then release.** The human asked the consultant to work independently (D3),
 deciding questions and flagging them for review, favouring fixing now. On
 2026-12-13: Pshelly made the D7 fixes (PSWindowsUpdate only from the
 all-users module folder with no links in its path; README install lines with
@@ -20,20 +20,16 @@ None.
 
 ## Next steps
 
-1. **Lab run (the human allowed the AD lab, 2026-12-13).** The AD lab was being
-   rebuilt from 2026-12-13 by the OZO Lab session; check
-   `claude/global-projects/ozo-lab/STATUS.md` or ask that session it's usable.
-   Pshelly (with Linny if useful), on the Windows 11 client, elevated:
-   install PSWindowsUpdate 2.2.1.5 for all users and confirm the script loads
-   it through the new path; whether SFC exits non-zero after a successful
-   repair (would be a false exit 1, D6); M59 (whether the real modules lose
-   the exit code without `$Host.SetShouldExit`); exit codes 0/1/3010 for real;
-   the shape of PSWindowsUpdate's result objects. KNOWLEDGE.md "Not verified"
-   has the full list. **Take a new screenshot** of a 1.1.0 run there: the
-   current png shows 1.0.0 and the human's Windows user name and lab adapter
-   names (consultant decided: replace, don't publish them).
-2. Fix anything the lab finds (test first), then Commela updates the
-   screenshot alt text and caption, and Lawra gives the credits and her texts
+1. **Lab run: done** (Pshelly, 2026-12-13, rebuilt AD lab client). Every task
+   ran for real; exit codes 1, 3010 and 0 seen; SFC exits 0 after a real
+   repair (D6 holds); M59 not triggered by the real modules; PSWindowsUpdate
+   2.2.1.5 for all users passes the signature check and imports by path. It
+   found one bug, fixed test first (D8): the update search counted every
+   pending update as one ("Found 1 pending Windows updates: ."). 186 pass,
+   PSScriptAnalyzer 0. New screenshot of a 1.1.0 run in the repo; README alt
+   text and caption updated. Details: KNOWLEDGE.md "Verified in the AD lab".
+2. Commela reviews the screenshot's alt text and caption (Pshelly's draft)
+   and the new comments in `Install-OZOWindowsUpdate` and the test stubs, and Lawra gives the credits and her texts
    a quick visual check (Commela asked her to).
 3. **Contesta** runs the final suite (her run is the one reported).
 4. Ask the human, then `merge-release` (public: tag v1.1.0); the human
@@ -43,7 +39,8 @@ None.
 
 ## Done but unverified
 
-- Everything runs against mocks and a stub PSWindowsUpdate; no real run yet.
+- An update that fails, and SFC that can't repair, weren't seen for real
+  (KNOWLEDGE.md "Not verified").
 - A `ModuleBase` given as an 8.3 short path (`PROGRA~1`) would be rejected
   (fails closed); Inferred rare.
 

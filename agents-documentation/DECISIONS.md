@@ -131,3 +131,26 @@ From `reviews/security-review-2-2026-12-12.md`.
 - **L4:** `SECURITY.md` added in the Commela and Lawra pass.
 - **R2-L2 (OZOLogger unpinned, D6) and L1 (`-AcceptAll` scope, D5):** left
   for the human to decide.
+
+## D8: After the first lab run (2026-12-13, Pshelly; for the human to review)
+
+From the real run on the AD lab's Windows 11 client (KNOWLEDGE.md, "Verified
+in the AD lab").
+
+- **Fixed, test first:** the update search counted every pending update as
+  one, because `Get-WindowsUpdate` writes them all as one collection; the log
+  said "Found 1 pending Windows updates: ." and `-WhatIf` didn't name the
+  updates it would install. The script now unrolls the collection, and keeps
+  the last of the result objects `Install-WindowsUpdate` writes per update
+  per stage, so a failed update is warned about once, not three times.
+  Operators see the corrected log lines; no exit code or flow changed.
+  Tests IU6-IU8 (new) and U3 fail on the old code.
+- **D6's highest-risk assumption holds:** `sfc /scannow` exited 0 after a
+  real repair, so the SFC task keeps failing only on a non-zero exit code.
+  Note that SFC's exit code doesn't report what it found
+  (`sfc /verifyfile` exits 0 with a violation), so the task can rarely fail;
+  parsing SFC's output instead would depend on the display language, so it
+  wasn't done.
+- **`$Host.SetShouldExit` stays** although the real modules didn't lose the
+  exit code without it (M59 equivalent today): it's cheap and guards against
+  a module that does.

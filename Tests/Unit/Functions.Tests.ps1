@@ -634,6 +634,30 @@ Describe "ozo-windows-support-doctor functions" {
             Should -Invoke Get-WindowsUpdate -Times 0 -Exactly
             Get-OZOLogText | Should -Match "Unable to check for Windows updates: why"
         }
+        # The real Get-WindowsUpdate writes all the updates it found as one Collection[PSObject], not one object per update (lab run, 2026-12-13)
+        It "IU6 a search that returns one collection of updates, as the real module does, counts and names each update" {
+            Mock Get-WindowsUpdate {
+                $Found = New-Object -TypeName "System.Collections.ObjectModel.Collection[PSObject]"
+                $Found.Add([PSCustomObject]@{ KB = "KB1"; Title = "One" })
+                $Found.Add([PSCustomObject]@{ KB = "KB2"; Title = "Two" })
+                # The unary comma keeps the collection as one object; Write-Output -NoEnumerate is ignored in a 5.1 script function
+                , $Found
+            }
+            (Install-OZOWindowsUpdate -WhatIf).Status | Should -Be "Skipped"
+            Get-OZOLogText | Should -Match "Found 2 pending Windows updates: KB1 One; KB2 Two\."
+        }
+        It "IU7 a search that returns an empty collection means no pending updates, and installs nothing (the real module writes nothing then; an empty collection must not count as one update)" {
+            Mock Get-WindowsUpdate { , (New-Object -TypeName "System.Collections.ObjectModel.Collection[PSObject]") }
+            (Install-OZOWindowsUpdate).Status | Should -Be "Succeeded"
+            Get-OZOLogText | Should -Match "Found no pending Windows updates\."
+            Should -Invoke Install-WindowsUpdate -Times 0 -Exactly
+        }
+        # The real Install-WindowsUpdate writes the same update object once per stage (accept, download, install) (lab run, 2026-12-13)
+        It "IU8 an update written once per stage that failed gives one warning, and the task fails" {
+            Mock Install-WindowsUpdate { $Update = [PSCustomObject]@{ KB = "KB1"; Title = "One"; Result = "Failed"; RebootRequired = $false }; $Update; $Update; $Update }
+            (Install-OZOWindowsUpdate).Status | Should -Be "Failed"
+            @($global:OZOLog | Where-Object { $_ -like "*Unable to install Windows update KB1 One*" }).Count | Should -Be 1
+        }
     }
 
     Context "Test-OZOPendingReboot (D5, SF5, SF6)" {
