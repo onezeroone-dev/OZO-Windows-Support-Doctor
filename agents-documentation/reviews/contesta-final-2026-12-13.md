@@ -143,3 +143,39 @@ number (accepted).
   (`contesta-audit-2-2026-12-13.md`); the full suite ran and passed.
 - Not checked: anything in the lab (not asked for); whether the real
   per-stage objects are one object (Inferred in KNOWLEDGE.md).
+
+## Confirming run at 4b2f083
+
+After Pshelly's tests-only follow-up (IU9-IU11, default search mock, KNOWLEDGE What-if count; LOG.md 2026-12-13).
+
+**Verdict: green and sound.** 189/189, lint 0, findings 1-4 closed.
+
+- `env -u PSModulePath powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Tests\Invoke-UnitTests.ps1'`
+  (Bash tool, repo root), at 4b2f083, clean tree before and after: **exit 0;
+  189 passed, 0 failed, 0 skipped, 0 inconclusive, 0 not run; 118.49 s**
+  (File 17 in 3.21 s, Functions 115 in 10.19 s, Script 57 in 105.06 s; slower
+  than usual because the mutant runs shared the machine). Windows 11 Pro
+  10.0.26300, Windows PowerShell 5.1.26100.9818, Pester 6.2.0, unelevated.
+  One run, no reruns. Quoted: `Tests Passed: 189, Failed: 0, Skipped: 0, Inconclusive: 0, NotRun: 0`.
+  Eight `What if:` lines, as KNOWLEDGE.md now says.
+- `Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1`,
+  PSScriptAnalyzer 1.25.0: **0 findings** on 5.1.26100.9818 and pwsh 7.6.11.
+- **IU9** (`Tests/Unit/Functions.Tests.ps1:668`): exactly finding 1's set-up
+  and all four assertions (Failed, RestartNeeded True, one KB1 warning, no
+  KB2 warning). Closes finding 1.
+- **IU10** (`Functions.Tests.ps1:681`): Accepted, Downloaded, Failed as
+  distinct objects; asserts Failed and one warning, as asked. Closes finding 2.
+- **IU11** (`Functions.Tests.ps1:691`) and the default search mock
+  (`Functions.Tests.ps1:601`): the default is now the real one-collection
+  shape, and IU11 keeps the bare-object shape named. IU1-IU5 still assert
+  what they did. Closes note 3.
+- KNOWLEDGE.md What-if count now eight with the right sources. Closes note 4.
+- Mutants, rebuilt from 4b2f083 with the same `make-mutants.ps1` in
+  `%TEMP%\contesta-wsd-confirm\<ID>`, same filtered driver (now 27 tests):
+  F00 (byte-identical control) 27/27 pass; **F04 killed** by IU9 alone
+  (26/1); **F05 killed** by IU10 alone (26/1). The project's files weren't
+  touched.
+- Notes 5 and 6 stand as notes (F02 equivalent; empty KB and Title key
+  theoretical). Nothing new found.
+- Read in full: the diff `21d6714..4b2f083`; the Install-OZOWindowsUpdate
+  context. Not re-audited: the rest of the suite (it ran and passed).

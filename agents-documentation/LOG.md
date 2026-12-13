@@ -2,6 +2,10 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (Contesta, confirming run at 4b2f083)
+
+- 189/189 on 5.1.26100.9818, Pester 6.2.0, exit 0, 118.49 s; PSScriptAnalyzer 1.25.0 0 on 5.1 and pwsh 7.6.11. IU9-IU11 assert what was asked; F04 killed by IU9, F05 by IU10 (fresh temp copies). Verdict: green and sound (`reviews/contesta-final-2026-12-13.md`).
+
 ## 2026-12-13 (Pshelly, Contesta's final-run findings 1-4)
 
 - Tests only, no script change: IU9 (two updates, KB1 failed with restart then KB2 installed: Failed, one KB1 warning, none for KB2, restart kept), IU10 (three distinct stage objects, last is Failed), IU11 (bare search object still counted). Default search mock now the real one-collection shape; IU1-IU5 unchanged in meaning.
