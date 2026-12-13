@@ -163,3 +163,8 @@ in the AD lab").
   PSWindowsUpdate only for all users, the two accepted risks in
   `SECURITY.md`, and the copyright start year 2025. D8 came later and is
   still for review.
+
+## D10: The human approves D8 and the 1.1.0 release (2026-12-13, the human)
+
+- **Decision:** the human approved `merge-release` of 1.1.0 together with
+  D8 (the log wording after the lab fix). Released as v1.1.0 on 2026-12-13.

@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (consultant, merge-release)
+
+The human approved the release and D8. CHANGELOG date set to 2026-Dec-13;
+PR #2 squash-merged (`5bdb64d`); released v1.1.0:
+https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/releases/tag/v1.1.0
+`development` rebuilt from `main`. Next: the human publishes; consultant verifies.
+
 ## 2026-12-13 (consultant, handoff)
 
 Agents: consultant, Pshelly, Commela, Lawra, Contesta.
