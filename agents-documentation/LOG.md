@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (Contesta, final run before release)
+
+- Official run at abbf436 on 5.1.26100.9818, Pester 6.2.0: 186/186, exit 0, 106.91 s. PSScriptAnalyzer 1.25.0: 0 on 5.1 and pwsh 7.6.11. Verdict: green and sound (`reviews/contesta-final-2026-12-13.md`).
+- D8 audited: the fakes match the lab's shapes; IU6, IU7, IU8 and U3 fail on the pre-fix script (41b4c78), as claimed.
+- Mutants F01 (no search unroll) and F03 (no dedup) killed; F02 (no install unroll) and F05 (keep first) equivalent today; F04 (one dedup key for all updates) survives: a two-update install test is missing (Pshelly, recommended before the merge).
+
 ## 2026-12-13 (Commela, docs check after the lab run)
 
 - README: screenshot alt text and caption polished against the image (Windows Terminal, the `PendingFileRenameOperations` line explained, exit code 0 not shown); untrusted-PSGallery prompt noted in Prerequisites; Notes name PowerShell Direct as refusing and give the lab's run times; Pshelly credited for lab testing (README and Contributors).
