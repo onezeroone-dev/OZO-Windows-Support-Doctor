@@ -8,7 +8,7 @@
     .GUID 33232476-5644-44d8-ae63-e3739af537a6
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
-    .COPYRIGHT This script is released under the terms of the GNU General Public License ("GPL") version 2.0.
+    .COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).
     .TAGS
     .LICENSEURI https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/blob/main/LICENSE
     .PROJECTURI https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor
@@ -21,28 +21,46 @@
 
 <#
     .SYNOPSIS
-    See description.
+    Runs routine Windows maintenance tasks on the local computer, and optionally restarts it.
     .DESCRIPTION
-    Performs a series of simple Windows maintenance tasks and [optionally] reboots the computer. In order: checks free disk space, repairs the Windows component store (DISM RestoreHealth), repairs system files (SFC), flushes the DNS cache, disables and re-enables each active physical network adapter, refreshes Group Policy on domain-joined computers, installs pending Windows updates, and checks whether a restart is pending.
+    The ozo-windows-support-doctor script runs a series of routine Windows maintenance tasks on the local computer, and restarts the computer when you use the Reboot parameter. In order, it checks free disk space, repairs the Windows component store (DISM RestoreHealth), repairs system files (SFC), flushes the DNS cache, disables and re-enables each active physical network adapter, refreshes Group Policy on domain-joined computers, installs pending Windows updates, and checks whether a restart is pending. A task that fails doesn't stop the tasks after it.
     .PARAMETER Reboot
-    Reboots the computer after performing the maintenance tasks.
+    Restarts the computer after the maintenance tasks finish, whether or not a restart is pending.
     .PARAMETER SkipNetworkAdapterReset
     Leaves the network adapters alone. Without it, each active physical network adapter is disabled and re-enabled, except in a Remote Desktop session, where the reset is skipped with a warning.
     .PARAMETER WhatIf
     Shows what the script would change, without changing anything. The script still reads the computer's state and logs its messages.
     .PARAMETER Confirm
     Prompts you for confirmation before each maintenance task that changes the computer.
+    .EXAMPLE
+    ozo-windows-support-doctor
+    Runs the maintenance tasks, and recommends a restart when one is pending.
+    .EXAMPLE
+    ozo-windows-support-doctor -Reboot
+    Runs the maintenance tasks, then restarts the computer.
+    .EXAMPLE
+    ozo-windows-support-doctor -SkipNetworkAdapterReset
+    Runs the maintenance tasks without disabling and re-enabling the network adapters.
+    .EXAMPLE
+    ozo-windows-support-doctor -WhatIf
+    Shows which maintenance tasks would change the computer, and which Windows updates would be installed, without changing anything.
+    .INPUTS
+    None. You can't pipe objects to this script.
+    .OUTPUTS
+    None. The script writes its messages to the event log, and to the console in an interactive session. It exits with 0 when every task succeeded or was skipped and no restart is pending (or the Reboot parameter was used), 1 when a task failed, the restart couldn't be started or the script refused to run, and 3010 when no task failed and a restart is pending but the Reboot parameter wasn't used.
     .LINK
     https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/blob/main/README.md
     .NOTES
-    Run this script in an Administrator Windows PowerShell 5.1 session. Installing updates needs version 2.2.1.5 of the PSWindowsUpdate module, installed for all users and signed by its publisher; when it's missing or fails that check, the other tasks still run and the script exits with 1. When the One Zero One Windows event log provider is available, messages are written to Applications and Services > One Zero One > Operational. Otherwise, messages are written to the Microsoft > Windows > PowerShell > Operational provider with event ID 4100. The exit code is 1 when a task failed, 3010 when no task failed and a restart is pending but the Reboot parameter wasn't given, and 0 otherwise.
+    Run this script in an interactive Administrator Windows PowerShell 5.1 session; in a session that isn't interactive, it refuses to run and exits with 1. Installing updates needs version 2.2.1.5 of the PSWindowsUpdate module, installed for all users and signed by its publisher; when it's missing or fails that check, the other tasks still run and the script exits with 1. When the One Zero One Windows event log provider is available, messages are written to Applications and Services > One Zero One > Operational. Otherwise, messages are written to the Microsoft > Windows > PowerShell > Operational provider with event ID 4100.
+
+    Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
 #>
 
 # Parameters
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
 Param (
-    [Parameter(Mandatory = $false, HelpMessage = "Invokes a reboot")][Switch]$Reboot,
-    [Parameter(Mandatory = $false, HelpMessage = "Leaves the network adapters alone")][Switch]$SkipNetworkAdapterReset
+    [Parameter(Mandatory = $false, HelpMessage = "Restarts the computer after the maintenance tasks finish, whether or not a restart is pending.")][Switch]$Reboot,
+    [Parameter(Mandatory = $false, HelpMessage = "Leaves the network adapters alone.")][Switch]$SkipNetworkAdapterReset
 )
 # Use strict mode to catch uninitialized variables and missing properties
 Set-StrictMode -Version Latest
@@ -293,6 +311,7 @@ Function Invoke-OZO64BitRelaunch {
     }
     # Set the path of 64-bit Windows PowerShell; Sysnative exists only for 32-bit processes, where it reaches the 64-bit System32
     [String] $PowerShell = Join-Path -Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::Windows)) -ChildPath "Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    # Log the relaunch
     Write-OZOLog -Message "Running in 32-bit PowerShell on 64-bit Windows; relaunching in 64-bit Windows PowerShell." -Level "Information"
     # Mark the child as a relaunch; process scope only, and removed again afterwards
     [Environment]::SetEnvironmentVariable("OZO_WSD_RELAUNCHED", "1", "Process")
@@ -492,11 +511,11 @@ Function Repair-OZOWindowsImage {
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
     [OutputType([PSCustomObject])]
     Param ()
-    # Log
+    # Log the start of the task
     Write-OZOLog -Message "Attempting to repair Windows (DISM)." -Level "Information"
     # Determine if the operator declined, or this is -WhatIf
     If ($PSCmdlet.ShouldProcess("Windows component store", "Repair (DISM RestoreHealth)") -eq $false) {
-        # Declined; skip
+        # Operator declined, or this is -WhatIf; skip the task
         return (New-OZOTaskResult -Task "DISM" -Status "Skipped")
     }
     # Try to repair Windows (DISM); NoRestart stops it from asking for a restart before the other tasks run
@@ -509,7 +528,7 @@ Function Repair-OZOWindowsImage {
         # Return
         return (New-OZOTaskResult -Task "DISM" -Status "Failed")
     }
-    # Get the image's health and whether a restart is needed
+    # Get the image's health and whether a restart is needed, and start with no signals
     [String] $State = Get-OZOPropertyValue -InputObject $Image -Name "ImageHealthState"
     [Boolean] $Restart = [Boolean](Get-OZOPropertyValue -InputObject $Image -Name "RestartNeeded")
     [String[]] $Signals = @()
@@ -542,11 +561,11 @@ Function Invoke-OZOSystemFileCheck {
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
     [OutputType([PSCustomObject])]
     Param ()
-    # Log
+    # Log the start of the task
     Write-OZOLog -Message "Attempting to repair Windows (SFC)." -Level "Information"
     # Determine if the operator declined, or this is -WhatIf
     If ($PSCmdlet.ShouldProcess("Windows system files", "Scan and repair (sfc /scannow)") -eq $false) {
-        # Declined; skip
+        # Operator declined, or this is -WhatIf; skip the task
         return (New-OZOTaskResult -Task "SFC" -Status "Skipped")
     }
     # Try to repair Windows (SFC)
@@ -582,11 +601,11 @@ Function Clear-OZODnsCache {
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
     [OutputType([PSCustomObject])]
     Param ()
-    # Log
+    # Log the start of the task
     Write-OZOLog -Message "Flushing DNS cache." -Level "Information"
     # Determine if the operator declined, or this is -WhatIf
     If ($PSCmdlet.ShouldProcess("DNS client cache", "Clear") -eq $false) {
-        # Declined; skip
+        # Operator declined, or this is -WhatIf; skip the task
         return (New-OZOTaskResult -Task "DNS cache" -Status "Skipped")
     }
     # Try to flush the DNS cache; the operator already confirmed, so the cmdlet doesn't ask again
@@ -688,7 +707,7 @@ Function Reset-OZONetworkAdapter {
         # Return
         return (New-OZOTaskResult -Task "Network adapters" -Status "Skipped")
     }
-    # Log
+    # Log the start of the task
     Write-OZOLog -Message "Managing all active physical network controllers (you may briefly lose connectivity)." -Level "Information"
     # Try to get the active physical adapters
     Try {
@@ -714,9 +733,10 @@ Function Reset-OZONetworkAdapter {
     ForEach ($Adapter in $Adapters) {
         # Determine if the operator declined this adapter, or this is -WhatIf
         If ($PSCmdlet.ShouldProcess($Adapter.Name, "Renew the DHCP lease, disable and re-enable the network adapter") -eq $false) {
-            # Declined; next adapter
+            # Operator declined, or this is -WhatIf; go on to the next adapter
             Continue
         }
+        # Count the adapter as reset
         $Reset++
         # Try to renew the DHCP lease; the configuration's InterfaceIndex is the adapter's ifIndex (its Index is a different number)
         Try {
@@ -747,16 +767,19 @@ Function Reset-OZONetworkAdapter {
             $Status = "Failed"
             Continue
         }
+        # Log the disable
         Write-OZOLog -Message ("Disabled " + $Adapter.Name + "; attempting to re-enable.") -Level "Information"
-        # Try to re-enable the adapter, twice if needed
+        # Set the re-enable result and error until an attempt succeeds
         [Boolean] $Enabled = $false
         [String] $EnableError = ""
+        # Iterate over two attempts to re-enable the adapter
         ForEach ($Attempt in @(1, 2)) {
             # Try to enable the adapter
             Try {
                 Enable-NetAdapter -Name $Adapter.Name -Confirm:$false -ErrorAction Stop
-                # Success
+                # Success; mark the adapter as enabled
                 $Enabled = $true
+                # Break
                 Break
             } Catch {
                 # Failure; keep the message
@@ -776,6 +799,7 @@ Function Reset-OZONetworkAdapter {
             $Status = "Failed"
             Continue
         }
+        # Log the re-enable
         Write-OZOLog -Message ("Re-enabled " + $Adapter.Name + ".") -Level "Information"
         # Determine if the adapter didn't come back up in time
         If ((Wait-OZONetworkAdapter -Name $Adapter.Name -TimeoutSeconds $TimeoutSeconds -IntervalSeconds $IntervalSeconds) -eq $false) {
@@ -817,18 +841,18 @@ Function Update-OZOGroupPolicy {
         # Return
         return (New-OZOTaskResult -Task "Group Policy" -Status "Failed")
     }
-    # Determine if the computer is not part of a domain
+    # Determine if the computer isn't part of a domain
     If ($PartOfDomain -eq $false) {
-        # Not part of a domain; log and skip
+        # Computer isn't part of a domain; log it and skip the task
         Write-OZOLog -Message "Computer is not part of a domain; skipping group policy update." -Level "Information"
         # Return
         return (New-OZOTaskResult -Task "Group Policy" -Status "Skipped")
     }
-    # Part of a domain; log
+    # Computer is part of a domain; log it
     Write-OZOLog -Message "Computer is part of a domain. Refreshing computer policy." -Level "Information"
     # Determine if the operator declined, or this is -WhatIf
     If ($PSCmdlet.ShouldProcess("Group Policy", "Refresh (gpupdate /force)") -eq $false) {
-        # Declined; skip
+        # Operator declined, or this is -WhatIf; skip the task
         return (New-OZOTaskResult -Task "Group Policy" -Status "Skipped")
     }
     # Try to refresh group policy
@@ -1128,7 +1152,7 @@ Function Install-OZOWindowsUpdate {
     Write-OZOLog -Message ("Found " + $Available.Count + " pending Windows updates: " + (($Available | ForEach-Object { ([String](Get-OZOPropertyValue -InputObject $_ -Name "KB") + " " + [String](Get-OZOPropertyValue -InputObject $_ -Name "Title")).Trim() }) -join "; ") + ".") -Level "Information"
     # Determine if the operator declined, or this is -WhatIf
     If ($PSCmdlet.ShouldProcess(($Available.Count.ToString() + " Windows updates"), "Install (Install-WindowsUpdate -AcceptAll -IgnoreReboot)") -eq $false) {
-        # Declined; skip
+        # Operator declined, or this is -WhatIf; skip the task
         return (New-OZOTaskResult -Task "Windows updates" -Status "Skipped")
     }
     # Try to install the updates
@@ -1150,7 +1174,7 @@ Function Install-OZOWindowsUpdate {
         [String] $Result = Get-OZOPropertyValue -InputObject $Update -Name "Result"
         # Determine if the update needs a restart
         If ((Get-OZOPropertyValue -InputObject $Update -Name "RebootRequired") -eq $true) {
-            # Update needs a restart
+            # Update needs a restart; note it
             $Restart = $true
         }
         # Determine if the update failed
@@ -1160,10 +1184,11 @@ Function Install-OZOWindowsUpdate {
             $Status = "Failed"
         }
     }
+    # Start with no signals
     [String[]] $Signals = @()
     # Determine if an update needs a restart
     If ($Restart -eq $true) {
-        # Restart needed
+        # Restart needed; add the signal
         $Signals = @("Windows updates installed now")
     }
     # Determine if every update installed
@@ -1191,14 +1216,14 @@ Function Test-OZOPendingReboot {
     $Signals = [System.Collections.Generic.List[String]]::new()
     # Determine if Component Based Servicing indicates a pending reboot
     If ((Test-OZORegistryKey -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending") -eq $true) {
-        # Component Based Servicing indicates a pending reboot
+        # Component Based Servicing indicates a pending reboot; add the signal
         $Signals.Add("Component Based Servicing")
     }
     # Try to ask the Windows Update Agent whether a restart is needed
     Try {
         # Determine if the Windows Update Agent reports that a restart is needed
         If ((Get-OZOUpdateRebootRequired) -eq $true) {
-            # Windows Update Agent reports a restart is needed
+            # Windows Update Agent reports a restart is needed; add the signal
             $Signals.Add("Windows Update")
         }
     } Catch {
@@ -1206,7 +1231,7 @@ Function Test-OZOPendingReboot {
         Write-Verbose -Message ("Unable to ask the Windows Update Agent whether a restart is needed: " + $_.Exception.Message)
         # Determine if the Windows Update key indicates a pending reboot
         If ((Test-OZORegistryKey -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired") -eq $true) {
-            # Windows Update key indicates a pending reboot
+            # Windows Update key indicates a pending reboot; add the signal
             $Signals.Add("Windows Update")
         }
     }
@@ -1215,7 +1240,7 @@ Function Test-OZOPendingReboot {
     [String] $PendingName = Get-OZORegistryValue -Path "HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName" -Name "ComputerName"
     # Determine if a computer rename is pending
     If ([String]::IsNullOrEmpty($ActiveName) -eq $false -and [String]::IsNullOrEmpty($PendingName) -eq $false -and $ActiveName -ne $PendingName) {
-        # Computer rename is pending
+        # Computer rename is pending; add the signal
         $Signals.Add("Computer rename")
     }
     # Determine if file operations are waiting for a restart; an empty value means none
@@ -1230,7 +1255,7 @@ Function Test-OZOPendingReboot {
         # Return
         return (New-OZOTaskResult -Task "Pending reboot" -Status "Succeeded" -RestartNeeded $true -Signals $Signals.ToArray())
     }
-    # Pending reboot was not detected; log it
+    # Pending reboot wasn't detected; log it
     Write-OZOLog -Message "No pending reboot detected." -Level "Information"
     # Return
     return (New-OZOTaskResult -Task "Pending reboot" -Status "Succeeded")
@@ -1246,11 +1271,11 @@ Function Restart-OZOComputer {
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
     [OutputType([Boolean])]
     Param ()
-    # Log
+    # Log the restart
     Write-OZOLog -Message "Rebooting." -Level "Warning"
     # Determine if the operator declined, or this is -WhatIf
     If ($PSCmdlet.ShouldProcess($env:COMPUTERNAME, "Restart the computer") -eq $false) {
-        # Declined; nothing failed
+        # Operator declined, or this is -WhatIf; nothing failed
         return $true
     }
     # Try to restart the computer; the operator already confirmed, so the cmdlet doesn't ask again
@@ -1299,7 +1324,7 @@ Function Test-OZOProcessScript {
 Function Invoke-OZOSupportDoctor {
     <#
         .SYNOPSIS
-        Runs the maintenance tasks in order, each in its own Try, then reboots when asked. Returns the exit code: 1 when a task failed, 3010 when a restart is pending and Reboot is false, otherwise 0.
+        Runs the maintenance tasks in order, each in its own Try, then reboots when asked. Returns the exit code: 1 when the session isn't interactive, a task failed or the restart can't be started, 3010 when a restart is pending and Reboot is false, otherwise 0.
         .PARAMETER Reboot
         Specifies whether the operator asked for a reboot.
         .PARAMETER SkipNetworkAdapterReset
@@ -1314,9 +1339,9 @@ Function Invoke-OZOSupportDoctor {
     )
     # Log a process start message
     Write-OZOLog -Message "Starting OZO Windows Support Doctor." -Level "Information"
-    # Determine if the session is not user-interactive
+    # Determine if the session isn't user-interactive
     If ((Test-OZOInteractiveSession) -eq $false) {
-        # Session is not user-interactive; refuse, before any task and before any reboot
+        # Session isn't user-interactive; refuse, before any task and before any reboot
         Write-OZOLog -Message "Please run this script in an interactive session." -Level "Error"
         # Return
         return 1
@@ -1332,6 +1357,7 @@ Function Invoke-OZOSupportDoctor {
         @{ Name = "Windows updates"; Command = "Install-OZOWindowsUpdate"; Arguments = @{} },
         @{ Name = "Pending reboot"; Command = "Test-OZOPendingReboot"; Arguments = @{} }
     )
+    # Start with no results
     $Results = [System.Collections.Generic.List[PSCustomObject]]::new()
     # Iterate over the tasks
     ForEach ($Task in $Tasks) {
@@ -1350,6 +1376,7 @@ Function Invoke-OZOSupportDoctor {
             Write-OZOLog -Message ("Unexpected error in the " + $Task.Name + " task: " + $_.Exception.Message) -Level "Error"
             $Result = New-OZOTaskResult -Task $Task.Name -Status "Failed"
         }
+        # Add the task's result
         $Results.Add($Result)
     }
     # Get the failed tasks, and whether a restart is pending
@@ -1357,16 +1384,17 @@ Function Invoke-OZOSupportDoctor {
     [Boolean] $Pending = @($Results | Where-Object { $_.RestartNeeded -eq $true }).Count -gt 0
     # Determine if any task failed
     If ($Failed.Count -gt 0) {
-        # A task failed; name them
+        # Tasks failed; log their names
         Write-OZOLog -Message ("These tasks failed: " + ($Failed -join ", ") + ".") -Level "Warning"
     }
     # Log a process end message
     Write-OZOLog -Message "Finished OZO Windows Support Doctor." -Level "Information"
     # Determine if the operator requested a reboot
     If ($Reboot -eq $true) {
-        # Operator requested a reboot; determine if it can't be started
+        # Operator requested a reboot; restart the computer
+        # Determine if the restart can't be started
         If ((Restart-OZOComputer) -eq $false) {
-            # Reboot can't be started; return 1
+            # Restart can't be started; return 1
             return 1
         }
     # ElseIf determine if a restart is pending
@@ -1395,10 +1423,10 @@ Function Invoke-OZOSupportDoctor {
 Try {
     # Determine if this is 32-bit PowerShell on 64-bit Windows
     If ((Test-OZOWow64Process) -eq $true) {
-        # Process is 32-bit; run again in 64-bit Windows PowerShell and pass on its exit code
+        # Process is 32-bit on 64-bit Windows; run again in 64-bit Windows PowerShell and pass on its exit code
         $ExitCode = Invoke-OZO64BitRelaunch -ScriptPath $PSCommandPath -BoundParameters $PSBoundParameters
     } Else {
-        # Process is native; run the maintenance
+        # Process isn't 32-bit on 64-bit Windows; run the maintenance
         $ExitCode = Invoke-OZOSupportDoctor -Reboot $Reboot.IsPresent -SkipNetworkAdapterReset $SkipNetworkAdapterReset.IsPresent
     }
     # Success
