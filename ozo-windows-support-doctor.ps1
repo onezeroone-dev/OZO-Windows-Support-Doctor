@@ -708,7 +708,7 @@ Function Reset-OZONetworkAdapter {
         return (New-OZOTaskResult -Task "Network adapters" -Status "Skipped")
     }
     # Log the start of the task
-    Write-OZOLog -Message "Managing all active physical network controllers (you may briefly lose connectivity)." -Level "Information"
+    Write-OZOLog -Message "Managing all active physical network adapters (you may briefly lose connectivity)." -Level "Information"
     # Try to get the active physical adapters
     Try {
         $Adapters = @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq "Up" })
@@ -1118,7 +1118,7 @@ Function Install-OZOWindowsUpdate {
     # Determine if the Windows Update catalog can't be reached
     If ((Test-OZOUpdateCatalog -ComputerName $CatalogHost) -eq $false) {
         # Catalog can't be reached; warn
-        Write-OZOLog -Message "Unable to reach the Windows Updates catalog." -Level "Warning"
+        Write-OZOLog -Message "Unable to reach the Windows Update catalog." -Level "Warning"
         # Return
         return (New-OZOTaskResult -Task "Windows updates" -Status "Failed")
     }
@@ -1194,7 +1194,7 @@ Function Install-OZOWindowsUpdate {
     # Determine if every update installed
     If ($Status -eq "Succeeded") {
         # Every update installed; log success
-        Write-OZOLog -Message "Installed Windows updates" -Level "Information"
+        Write-OZOLog -Message "Installed Windows updates." -Level "Information"
     }
     # Return
     return (New-OZOTaskResult -Task "Windows updates" -Status $Status -RestartNeeded $Restart -Signals $Signals)

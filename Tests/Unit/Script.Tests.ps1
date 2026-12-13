@@ -204,6 +204,7 @@ Describe "Network adapters (MF5, SF7, D5)" {
         $Run = Invoke-OZOSut -Machine @{ Adapters = @(@{ Name = "Ethernet"; ifIndex = 20; Status = "Up"; Physical = $true }, @{ Name = "vEthernet (Default Switch)"; ifIndex = 5; Status = "Up"; Physical = $false }) }
         $Calls = Get-OZOCallLine -Run $Run
         $Calls | Should -Contain "Disable-NetAdapter Ethernet"
+        $Run.Out | Should -Match "LOG Information: Managing all active physical network adapters \(you may briefly lose connectivity\)\."
         @($Calls | Where-Object { $_ -like "*vEthernet*" }).Count | Should -Be 0
         $Run.Code | Should -Be 0
     }
@@ -260,7 +261,7 @@ Describe "Network adapters (MF5, SF7, D5)" {
 Describe "Windows updates (MF4, SF4, D5)" {
     It "U1 an unreachable catalog is a failure, and no update search runs (MF4)" {
         $Run = Invoke-OZOSut -Machine @{ CatalogReachable = $false }
-        $Run.Out | Should -Match "LOG Warning: Unable to reach the Windows Updates catalog\."
+        $Run.Out | Should -Match "LOG Warning: Unable to reach the Windows Update catalog\."
         @(Get-OZOCallLine -Run $Run | Where-Object { $_ -like "Get-WindowsUpdate*" }).Count | Should -Be 0
         $Run.Code | Should -Be 1
     }
@@ -275,7 +276,7 @@ Describe "Windows updates (MF4, SF4, D5)" {
         $Run = Invoke-OZOSut -Machine @{ Updates = @(@{ KB = "KB5000001"; Title = "Cumulative update" }); UpdateResults = @(@{ KB = "KB5000001"; Title = "Cumulative update"; Result = "Installed"; RebootRequired = $false }) }
         (Get-OZOCallLine -Run $Run) | Should -Contain "Install-WindowsUpdate AcceptAll=True IgnoreReboot=True"
         $Run.Out | Should -Match "LOG Information: Found 1 pending Windows updates: KB5000001 Cumulative update\."
-        $Run.Out | Should -Match "LOG Information: Installed Windows updates"
+        $Run.Out | Should -Match "LOG Information: Installed Windows updates\."
         $Run.Code | Should -Be 0
     }
     It "U4 an update whose result is Failed is a warning naming it, not 'Installed', and the run exits 1 (SF4)" {
