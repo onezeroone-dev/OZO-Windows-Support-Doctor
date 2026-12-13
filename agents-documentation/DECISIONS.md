@@ -117,3 +117,17 @@ Reviews: `reviews/m2-code-review-2026-12-12.md` (Pshelly),
   non-zero exit code. If SFC returns non-zero after a successful repair,
   operators see a false exit 1. Check on the lab client VM when the human
   asks for a lab run.
+
+## D7: After PaulBlart's second read (2026-12-12, consultant; for the human to review)
+
+From `reviews/security-review-2-2026-12-12.md`.
+
+- **R2-L1, fix this cycle:** PSWindowsUpdate is accepted only from
+  `[Environment]::GetFolderPath('ProgramFiles')\WindowsPowerShell\Modules`,
+  and only when its folder and parents aren't links; otherwise the update
+  task fails with the all-users install command. Test first.
+- **R2-L3, fix this cycle:** the README installs OZOLogger and the script
+  with `-Scope AllUsers -Repository PSGallery`.
+- **L4:** `SECURITY.md` added in the Commela and Lawra pass.
+- **R2-L2 (OZOLogger unpinned, D6) and L1 (`-AcceptAll` scope, D5):** left
+  for the human to decide.
