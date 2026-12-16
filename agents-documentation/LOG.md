@@ -2,6 +2,22 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (Pshelly, consolidation Phase 3 lab run)
+
+1.1.1 (`f4b0a1c`) run from SysWOW64 as SYSTEM in a scheduled task on the OZO
+AD Lab client, with dev OZO 1.10.0 and OZOFiles 1.3.0 installed: modules
+resolved in both hosts; the relaunch ran the 64-bit child (Sysnative,
+`-ExecutionPolicy Bypass -NonInteractive -File ... -SkipNetworkAdapterReset`),
+which stopped at the designed "Please run this script in an interactive
+session." refusal; exit 1 came back through LastTaskResult. Before the install
+(OZO 1.9.1 and OZOFiles 1.2.0 only), PowerShell refused with
+ScriptRequiresMissingModules, exit 1. Found: 32-bit Windows PowerShell has its
+own LocalMachine execution policy (unset, so Restricted, on the client), so a
+32-bit start needs `-ExecutionPolicy`; README Notes updated (Commela). A full
+exit 0/3010 run through the relaunch can't happen as SYSTEM by design and
+wasn't run. Details: `claude/labs/ozo-ad-lab.md` in Orchestrator, "Consolidation
+Phase 3 lab run (2026-12-16, Pshelly)".
+
 ## 2026-12-16 (Pshelly, consolidation Phase 2)
 
 1.1.1 on `development`: the local copies of nine functions replaced by OZO

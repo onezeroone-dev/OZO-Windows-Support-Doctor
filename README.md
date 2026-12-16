@@ -84,6 +84,8 @@ Messages stay on the computer, in the Windows event log. They include drive lett
 ## Notes
 Run this script in an interactive _Administrator_ Windows PowerShell session. In a session that isn't interactive, such as a scheduled task that runs whether or not anyone is logged on, or a PowerShell Direct session, it refuses to run and exits with 1. From 32-bit PowerShell on 64-bit Windows, it runs itself again in 64-bit Windows PowerShell and exits with that run's exit code.
 
+Anything that starts the script from 32-bit PowerShell, such as a 32-bit deployment agent, should pass `-ExecutionPolicy` (for example `-ExecutionPolicy Bypass`). 32-bit Windows PowerShell has its own execution policy, which is often unset on client computers and so is Restricted, even where 64-bit Windows PowerShell allows scripts; without the parameter, the script can't start at all. The script passes `-ExecutionPolicy Bypass` to its 64-bit run itself.
+
 A run can take a long time. On a test computer, DISM took 13 to 20 minutes, and a run that installed four updates, including a cumulative update, took 47 minutes.
 
 ## Testing
