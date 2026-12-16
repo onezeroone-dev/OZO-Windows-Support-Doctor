@@ -2,6 +2,14 @@
 
 Last handoff: 2026-12-13
 
+**1.1.1 in progress on `development` (2026-12-16, consolidation Phase 2,
+`~/Git/Orchestrator/claude/plans/orchestrator-function-consolidation-plan-1.md`).**
+The script calls OZO 1.10.0 and OZOFiles 1.3.0 instead of its own copies;
+committed, not pushed. Next: Contesta's audit, then push; Phase 3 runs the
+32-bit relaunch as SYSTEM on the OZO Lab Windows client (needs OZO 1.10.0
+and OZOFiles 1.3.0 installed there from the dev repos, as they aren't on
+the Gallery yet); Phase 4 publishes the modules before this script.
+
 **1.1.0 is released and on the Gallery, signed and verified
 (2026-12-13).** PR #2 squash-merged (`5bdb64d`), tag v1.1.0,
 https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/releases/tag/v1.1.0;
@@ -18,8 +26,9 @@ None.
 
 ## Next steps
 
-1. Nothing required. Optional, the human decides: the open lab items below.
-   The next cycle starts from `development` (rebuilt from `main`).
+1. 1.1.1: Contesta's audit, push, Phase 3 lab check, then release after the
+   modules are on the Gallery (see the top).
+2. Optional, the human decides: the open lab items below.
 
 ## Done but unverified
 

@@ -10,6 +10,8 @@ BeforeAll {
     # The stand-in modules, so that their commands exist to be mocked; they fail closed (powershell-pitfalls.md)
     Import-Module -Name (Join-Path -Path $script:OZOModuleFixture -ChildPath "OZOLogger\OZOLogger.psd1") -Force -ErrorAction Stop
     Import-Module -Name (Join-Path -Path $script:OZOModuleFixture -ChildPath "PSWindowsUpdate\2.2.1.5\PSWindowsUpdate.psd1") -Force -ErrorAction Stop
+    # The development OZO and OZOFiles modules, whose functions the script calls (1.1.1); OZO first, so that OZOFiles' RequiredModules finds it loaded rather than an installed copy
+    ForEach ($Manifest in $script:OZODevModuleManifest) { Import-Module -Name $Manifest -Force -ErrorAction Stop }
     . (Get-OZOFunctionScriptBlock -Path $script:OZOScriptPath)
 
     Function New-OZOFakeAdapter {
@@ -23,13 +25,14 @@ BeforeAll {
 
 AfterAll {
     Remove-Variable -Name OZOLog -Scope Global -ErrorAction SilentlyContinue
-    Remove-Module -Name OZOLogger, PSWindowsUpdate -Force -ErrorAction SilentlyContinue
+    Remove-Module -Name OZOFiles, OZO, OZOLogger, PSWindowsUpdate -Force -ErrorAction SilentlyContinue
 }
 
 Describe "ozo-windows-support-doctor functions" {
     BeforeAll {
         # Fail-closed defaults: nothing below may reach the machine without a test's own mock
         Mock Invoke-OZOProcess { throw "Test guard: Invoke-OZOProcess called without a test's own mock." }
+        Mock Invoke-OZOProcess { throw "Test guard: Invoke-OZOProcess called from the OZO module without a test's own mock." } -ModuleName OZO
         Mock Repair-WindowsImage { throw "Test guard: Repair-WindowsImage." }
         Mock Clear-DnsClientCache { throw "Test guard: Clear-DnsClientCache." }
         Mock Disable-NetAdapter { throw "Test guard: Disable-NetAdapter." }
@@ -39,13 +42,13 @@ Describe "ozo-windows-support-doctor functions" {
         Mock Get-WindowsUpdate { throw "Test guard: Get-WindowsUpdate." }
         Mock Install-WindowsUpdate { throw "Test guard: Install-WindowsUpdate." }
         Mock Start-Sleep { throw "Test guard: Start-Sleep." }
-        Mock Get-OZOUpdateRebootRequired { throw "Test guard: Get-OZOUpdateRebootRequired." }
+        Mock Get-OZOUpdateAgentRebootRequired { throw "Test guard: Get-OZOUpdateAgentRebootRequired." } -ModuleName OZO
         # The links or junctions in TestDrive's own path, such as a redirected %TEMP%; the tests that build junctions under TestDrive skip when there are any, as they can't tell those from their own
         $script:TestDriveLink = @()
         # Determine if the function exists (it doesn't in older versions of the script, whose LK tests then fail on their own)
         If ($null -ne (Get-Command -Name Get-OZOReparsePoint -CommandType Function -ErrorAction SilentlyContinue)) {
             # Function exists; find the links or junctions
-            $script:TestDriveLink = @(Get-OZOReparsePoint -Path (Get-OZOTestDriveRoot))
+            $script:TestDriveLink = @(Get-OZOReparsePoint -LiteralPath (Get-OZOTestDriveRoot) -Ancestors)
         }
         $script:TestDriveLinkReason = "TestDrive (" + (Get-OZOTestDriveRoot) + ") is reached through a link or junction (" + ($script:TestDriveLink -join "; ") + "), which this test can't tell from the junctions it creates"
     }
@@ -81,7 +84,7 @@ Describe "ozo-windows-support-doctor functions" {
             $Result.RestartNeeded | Should -BeTrue
             @($Result.Signals) | Should -Be @("DISM")
         }
-        It "H2 Get-OZOPropertyValue returns nothing for a missing object or property under strict mode" {
+        It "H2 Get-OZOPropertyValue (OZO) returns nothing for a missing object or property under strict mode" {
             Get-OZOPropertyValue -InputObject $null -Name "X" | Should -BeNullOrEmpty
             Get-OZOPropertyValue -InputObject ([PSCustomObject]@{ A = 1 }) -Name "X" | Should -BeNullOrEmpty
             Get-OZOPropertyValue -InputObject ([PSCustomObject]@{ A = 1 }) -Name "A" | Should -Be 1
@@ -108,16 +111,11 @@ Describe "ozo-windows-support-doctor functions" {
                 $env:SESSIONNAME = $Saved
             }
         }
-        It "H5 Get-OZORegistryValue reads a value, and returns nothing for a missing value or key, without an exception (SF5)" {
-            Get-OZORegistryValue -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -Name "CurrentBuild" | Should -Not -BeNullOrEmpty
-            Get-OZORegistryValue -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -Name ("NoSuchValue" + [Guid]::NewGuid().ToString("N")) | Should -BeNullOrEmpty
-            Get-OZORegistryValue -Path ("HKLM:\SOFTWARE\NoSuchKey" + [Guid]::NewGuid().ToString("N")) -Name "X" | Should -BeNullOrEmpty
-        }
-        It "H6 Test-OZOProcessScript is false without a script path, or for a script this process wasn't started to run" {
+        It "H6 Test-OZOProcessScript (OZO) is false without a script path, or for a script this process wasn't started to run" {
             Test-OZOProcessScript -ScriptPath "" | Should -BeFalse
             Test-OZOProcessScript -ScriptPath ("C:\x\not-started-" + [Guid]::NewGuid().ToString("N") + ".ps1") | Should -BeFalse
         }
-        It "H7 Test-OZOProcessScript is <Expected> for the command line <Case>" -ForEach @(
+        It "H7 Test-OZOProcessScript (OZO) is <Expected> for the command line <Case>" -ForEach @(
             @{ Case = "-File with this script"; Line = @("powershell.exe", "-NoProfile", "-File", "C:\x\ozo-windows-support-doctor.ps1"); Expected = $true },
             @{ Case = "-File with this script under another folder and a switch after it"; Line = @("powershell.exe", "-File", "D:\Tools\ozo-windows-support-doctor.ps1", "-Reboot"); Expected = $true },
             @{ Case = "-NoExit before -File"; Line = @("powershell.exe", "-NoExit", "-File", "C:\x\ozo-windows-support-doctor.ps1"); Expected = $false },
@@ -130,24 +128,32 @@ Describe "ozo-windows-support-doctor functions" {
         }
     }
 
-    Context "Relaunch (MF2)" {
-        It "RA1 passes on only the switches that are set, quotes the path, and adds -NonInteractive only when the host had it" {
-            $Line = Get-OZORelaunchArgument -ScriptPath "C:\Some Folder\s.ps1" -BoundParameters @{ Reboot = [Switch]$true; SkipNetworkAdapterReset = [Switch]$false; WhatIf = [Switch]$true } -HostArgument @("powershell.exe", "-File", "x.ps1")
+    Context "Relaunch through OZO, as the main block calls it (MF2)" {
+        BeforeAll {
+            # The main block's call, with the script's marker, switches and logger
+            Function Invoke-OZOTestRelaunch {
+                Param ([String] $ScriptPath, [Hashtable] $BoundParameters = @{})
+                return (Invoke-OZO64BitRelaunch -ScriptPath $ScriptPath -BoundParameters $BoundParameters -MarkerName "OZO_WSD_RELAUNCHED" -SwitchName "Reboot", "SkipNetworkAdapterReset" -MessageAction { Param ($Level, $Text) Write-OZOLog -Message $Text -Level $Level }).ExitCode
+            }
+        }
+        It "RA1 passes on only the switches that are set, quotes the path, and adds -NonInteractive only when the host had it (1.1.0's command lines)" {
+            $Line = Get-OZORelaunchArgument -ScriptPath "C:\Some Folder\s.ps1" -BoundParameters @{ Reboot = [Switch]$true; SkipNetworkAdapterReset = [Switch]$false; WhatIf = [Switch]$true } -HostArgument @("powershell.exe", "-File", "x.ps1") -SwitchName "Reboot", "SkipNetworkAdapterReset"
             $Line | Should -Be '-NoProfile -ExecutionPolicy Bypass -File "C:\Some Folder\s.ps1" -Reboot -WhatIf'
-            $Line = Get-OZORelaunchArgument -ScriptPath "C:\s.ps1" -BoundParameters @{ SkipNetworkAdapterReset = [Switch]$true; Confirm = [Switch]$true } -HostArgument @("powershell.exe", "-noni", "-File", "x.ps1")
+            $Line = Get-OZORelaunchArgument -ScriptPath "C:\s.ps1" -BoundParameters @{ SkipNetworkAdapterReset = [Switch]$true; Confirm = [Switch]$true } -HostArgument @("powershell.exe", "-noni", "-File", "x.ps1") -SwitchName "Reboot", "SkipNetworkAdapterReset"
             $Line | Should -Be '-NoProfile -ExecutionPolicy Bypass -NonInteractive -File "C:\s.ps1" -SkipNetworkAdapterReset -Confirm'
-            $Line = Get-OZORelaunchArgument -ScriptPath "C:\s.ps1" -BoundParameters @{ Verbose = [Switch]$true; Debug = [Switch]$true } -HostArgument @("powershell.exe", "-File", "x.ps1")
+            $Line = Get-OZORelaunchArgument -ScriptPath "C:\s.ps1" -BoundParameters @{ Verbose = [Switch]$true; Debug = [Switch]$true } -HostArgument @("powershell.exe", "-File", "x.ps1") -SwitchName "Reboot", "SkipNetworkAdapterReset"
             $Line | Should -Be '-NoProfile -ExecutionPolicy Bypass -File "C:\s.ps1" -Verbose -Debug'
         }
-        It "RA2 marks the child, removes the mark afterwards, and returns the child's exit code" {
+        It "RA2 marks the child, removes the mark afterwards, returns the child's exit code, and logs 1.1.0's two lines in order" {
             $Script = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath "s.ps1"
             Set-Content -LiteralPath $Script -Value "#"
             $global:OZOMarker = $null
-            Mock Invoke-OZOProcess { $global:OZOMarker = [Environment]::GetEnvironmentVariable("OZO_WSD_RELAUNCHED", "Process"); return 3010 }
+            Mock Invoke-OZOProcess { $global:OZOMarker = [Environment]::GetEnvironmentVariable("OZO_WSD_RELAUNCHED", "Process"); return 3010 } -ModuleName OZO
             Try {
-                Invoke-OZO64BitRelaunch -ScriptPath $Script -BoundParameters @{} | Should -Be 3010
+                Invoke-OZOTestRelaunch -ScriptPath $Script | Should -Be 3010
                 $global:OZOMarker | Should -Be "1"
                 [Environment]::GetEnvironmentVariable("OZO_WSD_RELAUNCHED", "Process") | Should -BeNullOrEmpty
+                @($global:OZOLog) | Should -Be @("Information: Running in 32-bit PowerShell on 64-bit Windows; relaunching in 64-bit Windows PowerShell.", "Information: 64-bit Windows PowerShell finished with exit code 3010.")
             } Finally {
                 Remove-Variable -Name OZOMarker -Scope Global -ErrorAction SilentlyContinue
             }
@@ -155,24 +161,26 @@ Describe "ozo-windows-support-doctor functions" {
         It "RA3 refuses to relaunch from a relaunched process" {
             [Environment]::SetEnvironmentVariable("OZO_WSD_RELAUNCHED", "1", "Process")
             Try {
-                Invoke-OZO64BitRelaunch -ScriptPath $PSCommandPath -BoundParameters @{} | Should -Be 1
+                Invoke-OZOTestRelaunch -ScriptPath $PSCommandPath | Should -Be 1
             } Finally {
                 [Environment]::SetEnvironmentVariable("OZO_WSD_RELAUNCHED", $null, "Process")
             }
-            Should -Invoke Invoke-OZOProcess -Times 0 -Exactly
-            Get-OZOLogText | Should -Match "Still running in 32-bit PowerShell"
+            Should -Invoke Invoke-OZOProcess -ModuleName OZO -Times 0 -Exactly
+            Get-OZOLogText | Should -Be "Error: Still running in 32-bit PowerShell after relaunching; run this script from 64-bit Windows PowerShell."
         }
-        It "RA4 returns 1 when there is no script file, as in a class method where the path was empty (MF2)" {
-            Invoke-OZO64BitRelaunch -ScriptPath "" -BoundParameters @{} | Should -Be 1
-            Invoke-OZO64BitRelaunch -ScriptPath ((Get-OZOTestDriveRoot) + "missing.ps1") -BoundParameters @{} | Should -Be 1
-            Should -Invoke Invoke-OZOProcess -Times 0 -Exactly
+        It "RA4 returns 1 when there is no script file (MF2)" {
+            Invoke-OZOTestRelaunch -ScriptPath "" | Should -Be 1
+            Invoke-OZOTestRelaunch -ScriptPath ((Get-OZOTestDriveRoot) + "missing.ps1") | Should -Be 1
+            Should -Invoke Invoke-OZOProcess -ModuleName OZO -Times 0 -Exactly
+            @($global:OZOLog | Where-Object { $_ -eq "Error: Running in 32-bit PowerShell on 64-bit Windows, and the script file can't be found to relaunch it; run it from 64-bit Windows PowerShell." }).Count | Should -Be 2
         }
         It "RA5 returns 1 and removes the mark when 64-bit PowerShell can't be started" {
             $Script = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath "s5.ps1"
             Set-Content -LiteralPath $Script -Value "#"
-            Mock Invoke-OZOProcess { throw [System.ComponentModel.Win32Exception]::new(2) }
-            Invoke-OZO64BitRelaunch -ScriptPath $Script -BoundParameters @{} | Should -Be 1
+            Mock Invoke-OZOProcess { throw [System.ComponentModel.Win32Exception]::new(2) } -ModuleName OZO
+            Invoke-OZOTestRelaunch -ScriptPath $Script | Should -Be 1
             [Environment]::GetEnvironmentVariable("OZO_WSD_RELAUNCHED", "Process") | Should -BeNullOrEmpty
+            Get-OZOLogText | Should -Match "Error: Unable to start .*\\Sysnative\\WindowsPowerShell\\v1\.0\\powershell\.exe; run this script from 64-bit Windows PowerShell\. "
         }
     }
 
@@ -208,7 +216,7 @@ Describe "ozo-windows-support-doctor functions" {
         }
     }
 
-    Context "Invoke-OZOProcess (real child processes)" {
+    Context "Invoke-OZOProcess (OZO; real child processes)" {
         It "IP1 starts the program for real and returns its exit code <Code>" -ForEach @(@{ Code = 3 }, @{ Code = 0 }) {
             # The real function's script block, because the outer BeforeAll mocks Invoke-OZOProcess; cmd.exe from System32 only exits with the code
             $Cmd = Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "cmd.exe"
@@ -357,7 +365,7 @@ Describe "ozo-windows-support-doctor functions" {
         }
     }
 
-    Context "Test-OZOModuleSignature (D5, M1)" {
+    Context "Test-OZOModuleSignature (OZO), as Import-OZOPSWindowsUpdate calls it (D5, M1)" {
         BeforeEach {
             $script:Folder = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath ("pswu-" + [Guid]::NewGuid().ToString("N"))
             $null = New-Item -ItemType Directory -Path $script:Folder
@@ -365,7 +373,8 @@ Describe "ozo-windows-support-doctor functions" {
                 Set-Content -LiteralPath (Join-Path -Path $script:Folder -ChildPath $Name) -Value "x"
             }
             $global:OZOSignature = @{}
-            Mock Get-AuthenticodeSignature {
+            # Test-OZOModuleSignature is OZO's (1.1.1), so the mock goes into the module
+            Mock -ModuleName OZO Get-AuthenticodeSignature {
                 $Leaf = Split-Path -Path $LiteralPath -Leaf
                 $Entry = @{ Status = "Valid"; Thumbprint = "44F9A4D2BB68267E25C23A70F7DE78C112785BC3"; Timestamp = $true }
                 If ($global:OZOSignature.ContainsKey($Leaf)) { $Entry = $global:OZOSignature[$Leaf] }
@@ -433,37 +442,37 @@ Describe "ozo-windows-support-doctor functions" {
         }
     }
 
-    Context "Get-OZOReparsePoint (R2-L1)" {
+    Context "Get-OZOReparsePoint (OZOFiles), as Import-OZOPSWindowsUpdate calls it (R2-L1)" {
         BeforeEach {
             $script:Real = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath ("real-" + [Guid]::NewGuid().ToString("N"))
             $null = New-Item -ItemType Directory -Path (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")
         }
         It "LK1 returns nothing for an ordinary folder and ordinary parents" {
             If ($script:TestDriveLink.Count -gt 0) { Set-ItResult -Skipped -Because $script:TestDriveLinkReason }
-            @(Get-OZOReparsePoint -Path (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")) | Should -BeNullOrEmpty
+            @(Get-OZOReparsePoint -LiteralPath (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5") -Ancestors) | Should -BeNullOrEmpty
         }
         It "LK2 returns the folder itself when it is a junction" {
             If ($script:TestDriveLink.Count -gt 0) { Set-ItResult -Skipped -Because $script:TestDriveLinkReason }
             $Link = Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\9.9.9.9"
             $null = New-Item -ItemType Junction -Path $Link -Value (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")
-            @(Get-OZOReparsePoint -Path $Link) | Should -Be @($Link)
+            @(Get-OZOReparsePoint -LiteralPath $Link -Ancestors) | Should -Be @($Link)
         }
         It "LK3 returns a parent that is a junction, for a folder reached through it" {
             If ($script:TestDriveLink.Count -gt 0) { Set-ItResult -Skipped -Because $script:TestDriveLinkReason }
             $Link = Join-Path -Path (Get-OZOTestDriveRoot) -ChildPath ("link-" + [Guid]::NewGuid().ToString("N"))
             $null = New-Item -ItemType Junction -Path $Link -Value $script:Real
-            @(Get-OZOReparsePoint -Path (Join-Path -Path $Link -ChildPath "PSWindowsUpdate\2.2.1.5")) | Should -Be @($Link)
+            @(Get-OZOReparsePoint -LiteralPath (Join-Path -Path $Link -ChildPath "PSWindowsUpdate\2.2.1.5") -Ancestors) | Should -Be @($Link)
         }
         It "LK4 throws an I/O error for a folder that doesn't exist, so the caller fails closed" {
             # Caught the way Import-OZOPSWindowsUpdate catches it; the exception type is checked, not the message, which Windows localises
             $Thrown = $null
             Try {
-                $null = Get-OZOReparsePoint -Path (Join-Path -Path $script:Real -ChildPath "missing")
+                $null = Get-OZOReparsePoint -LiteralPath (Join-Path -Path $script:Real -ChildPath "missing") -Ancestors
             } Catch {
                 $Thrown = $_
             }
             $Thrown | Should -Not -BeNullOrEmpty -Because "a folder that can't be read must stop the check"
-            # GetAttributes raises DirectoryNotFoundException or FileNotFoundException (both IOException), wrapped in MethodInvocationException; a missing function would raise CommandNotFoundException instead
+            # The function raises the original DirectoryNotFoundException or FileNotFoundException (both IOException); a missing function would raise CommandNotFoundException instead
             $Chain = [System.Collections.Generic.List[String]]::new()
             $IOFound = $false
             $Exception = $Thrown.Exception
@@ -480,7 +489,7 @@ Describe "ozo-windows-support-doctor functions" {
             $null = New-Item -ItemType Junction -Path $Parent -Value $script:Real
             $null = New-Item -ItemType Junction -Path (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\9.9.9.9") -Value (Join-Path -Path $script:Real -ChildPath "PSWindowsUpdate\2.2.1.5")
             $Folder = Join-Path -Path $Parent -ChildPath "PSWindowsUpdate\9.9.9.9"
-            @(Get-OZOReparsePoint -Path $Folder) | Should -Be @($Folder, $Parent)
+            @(Get-OZOReparsePoint -LiteralPath $Folder -Ancestors) | Should -Be @($Folder, $Parent)
         }
     }
 
@@ -568,7 +577,7 @@ Describe "ozo-windows-support-doctor functions" {
             $Result = Import-OZOPSWindowsUpdate
             $Result.Imported | Should -BeFalse
             $Result.Reason | Should -BeLike ("*isn't loaded, because these folders are links or junctions: " + (Split-Path -Path $script:Base -Parent) + "*Install-Module*")
-            Should -Invoke Get-OZOReparsePoint -Times 1 -Exactly -ParameterFilter { $Path -eq $script:Base }
+            Should -Invoke Get-OZOReparsePoint -Times 1 -Exactly -ParameterFilter { $LiteralPath -eq $script:Base -and $Ancestors -eq $true }
             Should -Invoke Test-OZOModuleSignature -Times 0 -Exactly
             Should -Invoke Import-Module -Times 0 -Exactly -ParameterFilter { [String]$Name -like "*PSWindowsUpdate.psd1" }
         }
@@ -696,12 +705,13 @@ Describe "ozo-windows-support-doctor functions" {
         }
     }
 
-    Context "Test-OZOPendingReboot (D5, SF5, SF6)" {
+    Context "Test-OZOPendingReboot, through OZO's Get-OZOPendingReboot (D5, SF5, SF6)" {
         BeforeEach {
-            Mock Test-OZORegistryKey { $false }
-            Mock Get-OZOUpdateRebootRequired { $false }
-            Mock Get-OZORegistryValue { "PC1" } -ParameterFilter { $Name -eq "ComputerName" }
-            Mock Get-OZORegistryValue { $null } -ParameterFilter { $Name -eq "PendingFileRenameOperations" }
+            # Get-OZOPendingReboot (OZO 1.10.0) reads through these private seams; mocking them runs the real module function
+            Mock -ModuleName OZO Test-OZORegistryKeyPresent { $false }
+            Mock -ModuleName OZO Get-OZOUpdateAgentRebootRequired { $false }
+            Mock -ModuleName OZO Get-OZORegistryValueData { "PC1" } -ParameterFilter { $Name -eq "ComputerName" }
+            Mock -ModuleName OZO Get-OZORegistryValueData { $null } -ParameterFilter { $Name -eq "PendingFileRenameOperations" }
         }
         It "PR1 nothing pending" {
             $Result = Test-OZOPendingReboot
@@ -709,28 +719,47 @@ Describe "ozo-windows-support-doctor functions" {
             Get-OZOLogText | Should -Be "Information: No pending reboot detected."
         }
         It "PR2 the Component Based Servicing key counts" {
-            Mock Test-OZORegistryKey { $true } -ParameterFilter { $Path -like "*\Component Based Servicing\RebootPending" }
-            @((Test-OZOPendingReboot).Signals) | Should -Be @("Component Based Servicing")
+            Mock -ModuleName OZO Test-OZORegistryKeyPresent { $true } -ParameterFilter { $Path -like "*\Component Based Servicing\RebootPending" }
+            $Result = Test-OZOPendingReboot
+            @($Result.Signals) | Should -Be @("Component Based Servicing")
+            $Result.Task | Should -Be "Pending reboot"
+            $Result.Status | Should -Be "Succeeded"
+            $Result.RestartNeeded | Should -BeTrue
+            Get-OZOLogText | Should -Be "Warning: Detected a pending reboot: Component Based Servicing."
         }
         It "PR3 the agent's RebootRequired counts, and the registry key isn't read then" {
-            Mock Get-OZOUpdateRebootRequired { $true }
+            Mock -ModuleName OZO Get-OZOUpdateAgentRebootRequired { $true }
             @((Test-OZOPendingReboot).Signals) | Should -Be @("Windows Update")
-            Should -Invoke Test-OZORegistryKey -Times 0 -Exactly -ParameterFilter { $Path -like "*\Auto Update\RebootRequired" }
+            Should -Invoke Test-OZORegistryKeyPresent -ModuleName OZO -Times 0 -Exactly -ParameterFilter { $Path -like "*\Auto Update\RebootRequired" }
         }
         It "PR4 when the agent can't be asked, the Windows Update key is the fallback" {
-            Mock Get-OZOUpdateRebootRequired { throw "no agent" }
+            Mock -ModuleName OZO Get-OZOUpdateAgentRebootRequired { throw "no agent" }
             (Test-OZOPendingReboot).RestartNeeded | Should -BeFalse
-            Mock Test-OZORegistryKey { $true } -ParameterFilter { $Path -like "*\Auto Update\RebootRequired" }
+            Mock -ModuleName OZO Test-OZORegistryKeyPresent { $true } -ParameterFilter { $Path -like "*\Auto Update\RebootRequired" }
             @((Test-OZOPendingReboot).Signals) | Should -Be @("Windows Update")
         }
         It "PR5 a pending rename counts; the same name doesn't" {
-            Mock Get-OZORegistryValue { "PC2" } -ParameterFilter { $Name -eq "ComputerName" -and $Path -like "*\ComputerName\ComputerName" }
+            Mock -ModuleName OZO Get-OZORegistryValueData { "PC2" } -ParameterFilter { $Name -eq "ComputerName" -and $Path -like "*\ComputerName\ComputerName" }
             @((Test-OZOPendingReboot).Signals) | Should -Be @("Computer rename")
         }
         It "PR6 pending file rename operations are logged, never counted; an empty list isn't logged (SF5)" -ForEach @(@{ Value = @("\??\C:\x", ""); Logged = $true }, @{ Value = @("", ""); Logged = $false }, @{ Value = @(); Logged = $false }) {
-            Mock Get-OZORegistryValue { $Value } -ParameterFilter { $Name -eq "PendingFileRenameOperations" }
+            Mock -ModuleName OZO Get-OZORegistryValueData { $Value } -ParameterFilter { $Name -eq "PendingFileRenameOperations" }
             (Test-OZOPendingReboot).RestartNeeded | Should -BeFalse
             (Get-OZOLogText) -match "PendingFileRenameOperations" | Should -Be $Logged
+        }
+        It "PR7 names every signal, comma-separated, in the order CBS, Windows Update, rename" {
+            Mock -ModuleName OZO Test-OZORegistryKeyPresent { $true } -ParameterFilter { $Path -like "*\Component Based Servicing\RebootPending" }
+            Mock -ModuleName OZO Get-OZOUpdateAgentRebootRequired { $true }
+            Mock -ModuleName OZO Get-OZORegistryValueData { "PC2" } -ParameterFilter { $Name -eq "ComputerName" -and $Path -like "*\ComputerName\ComputerName" }
+            @((Test-OZOPendingReboot).Signals) | Should -Be @("Component Based Servicing", "Windows Update", "Computer rename")
+            Get-OZOLogText | Should -Be "Warning: Detected a pending reboot: Component Based Servicing, Windows Update, Computer rename."
+        }
+        It "PR8 passes -Verbose on to the module, so the agent's failure still reaches the verbose stream (1.1.0 wrote it from the script)" {
+            Mock -ModuleName OZO Get-OZOUpdateAgentRebootRequired { throw "no agent" }
+            $Verbose = @(& { Test-OZOPendingReboot -Verbose } 4>&1 | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] } | ForEach-Object { $_.Message })
+            $Verbose | Should -Contain "Unable to ask the Windows Update Agent whether a restart is needed: no agent"
+            $Quiet = @(& { Test-OZOPendingReboot } 4>&1 | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] })
+            $Quiet | Should -BeNullOrEmpty
         }
     }
 

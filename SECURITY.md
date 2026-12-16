@@ -11,7 +11,7 @@ Please report security problems privately, not in a public issue:
 
 Say which release you used, what you found and how to reproduce it. Remove user names, computer names, network adapter names and anything else that identifies people or computers from the logs and screenshots you send. This is a one-person project maintained in spare time: reports are read and answered as soon as possible, but there's no guaranteed response time, and fixes come with no warranty (see [License](README.md#license)).
 
-Problems in the `PSWindowsUpdate` or `OZOLogger` modules themselves belong to those projects; report them there. A way to make this script use a copy of either module that it shouldn't trust is worth reporting here.
+Problems in the `PSWindowsUpdate`, `OZO`, `OZOFiles` or `OZOLogger` modules themselves belong to those projects; report them there. A way to make this script use a copy of any of these modules that it shouldn't trust is worth reporting here.
 
 ## Risks accepted by design
 Reports about these alone aren't treated as vulnerabilities. The README says more about each.
@@ -19,7 +19,7 @@ Reports about these alone aren't treated as vulnerabilities. The README says mor
 - **The script installs every pending update that Windows Update offers,** including drivers and optional updates, because it calls `PSWindowsUpdate` with `-AcceptAll`. WSUS or Windows Update for Business approvals still decide what's offered.
 - **`Reboot` restarts the computer without asking,** whatever else happened in the run, except when the script refused to run.
 - **The script cycles each active physical network adapter,** so the computer briefly loses its network connection. It skips the reset in a Remote Desktop session; use `SkipNetworkAdapterReset` to skip it otherwise.
-- **Any installed version of OZOLogger is used without a version or signature check.** Only `PSWindowsUpdate` is pinned to one version and checked.
+- **The One Zero One modules are used without a signature check:** any installed version of OZOLogger, and any version of OZO from 1.10.0 and of OZOFiles from 1.3.0. Only `PSWindowsUpdate` is pinned to one version and checked.
 - **In 32-bit Windows PowerShell on 64-bit Windows, the script runs itself again with `-ExecutionPolicy Bypass`,** for that one process only.
 
 A way around one of the script's safeguards is still worth reporting: for example, a way to make it load a `PSWindowsUpdate` that isn't version 2.2.1.5, isn't signed by its publisher, or isn't installed for all users, or a change that the script makes with `-WhatIf`.

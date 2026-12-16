@@ -20,13 +20,15 @@ A task that fails doesn't stop the tasks after it.
 The screenshot shows version 1.1.0 on a test computer. Every task succeeds, there are no Windows updates to install and no restart is pending, so the script exits with 0 (the exit code isn't shown). The line about `PendingFileRenameOperations` is information only: ordinary installers often leave file operations waiting for a restart, so the script doesn't count them as a pending reboot.
 
 ## Prerequisites
-This script requires Windows PowerShell 5.1 and two PowerShell modules from the [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1): `OZOLogger` and `PSWindowsUpdate`.
+This script requires Windows PowerShell 5.1 and four PowerShell modules from the [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1): `OZO` (version 1.10.0 or later), `OZOFiles` (version 1.3.0 or later), `OZOLogger` and `PSWindowsUpdate`. Without `OZO`, `OZOFiles` or `OZOLogger`, the script doesn't start.
 
 The script uses only version 2.2.1.5 of `PSWindowsUpdate`, and only when it's installed for all users (in `Program Files\WindowsPowerShell\Modules`) with every code file signed by its publisher. Without it, the other tasks still run, but no updates are installed and the script exits with 1.
 
 Ensure your system is configured for the PowerShell Gallery, then run the following in an _Administrator_ PowerShell. On a computer where the PowerShell Gallery isn't trusted yet, which is the default, each command asks you to confirm installing from an untrusted repository.
 
 ```powershell
+Install-Module OZO -MinimumVersion 1.10.0 -Repository PSGallery -Scope AllUsers
+Install-Module OZOFiles -MinimumVersion 1.3.0 -Repository PSGallery -Scope AllUsers
 Install-Module OZOLogger -Repository PSGallery -Scope AllUsers
 Install-Module PSWindowsUpdate -RequiredVersion 2.2.1.5 -Repository PSGallery -Scope AllUsers
 ```
@@ -83,7 +85,7 @@ Run this script in an interactive _Administrator_ Windows PowerShell session. In
 A run can take a long time. On a test computer, DISM took 13 to 20 minutes, and a run that installed four updates, including a cumulative update, took 47 minutes.
 
 ## Testing
-The unit tests need Pester 5.5 or later. They use fakes for everything that would change the computer, and refuse to run elevated. Run them in a Windows PowerShell 5.1 session that isn't elevated, from the repository root:
+The unit tests need Pester 5.5 or later, and the development copies of the `OZO` and `OZOFiles` modules: clone [OZO-PowerShell-Module](https://github.com/onezeroone-dev/OZO-PowerShell-Module) and [OZOFiles-PowerShell-Module](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module) next to this repository. The tests never use installed copies of these modules. They use fakes for everything that would change the computer, and refuse to run elevated. Run them in a Windows PowerShell 5.1 session that isn't elevated, from the repository root:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1

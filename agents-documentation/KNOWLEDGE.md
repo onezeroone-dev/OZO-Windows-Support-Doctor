@@ -14,6 +14,13 @@ only what's specific to this script.
   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1`.
   From an agent's Bash tool:
   `env -u PSModulePath powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Tests\Invoke-UnitTests.ps1'`.
+  **1.1.1:** 197 tests (File 18, Functions 116, Script 63), all pass, exit 0,
+  about 2 minutes. **Verified** 2026-12-16 (Pshelly, 5.1.26100.10248, Pester
+  6.2.0). The suite needs the development OZO and OZOFiles modules cloned
+  beside this repo (`..\OZO-PowerShell-Module`, `..\OZOFiles-PowerShell-Module`,
+  on `development`); it fails loudly without them and never uses installed
+  copies. Against v1.1.0 (`-ScriptPath`), only the six new XC tests fail.
+  Before 1.1.1:
   189 tests (File 17, Functions 115, Script 57), all pass, exit 0, about
   2-3 minutes (Script.Tests starts about 60 child `powershell.exe` runs).
   **Verified** 2026-12-13 (Pshelly, 5.1.26100.9818, Pester 6.2.0), after
@@ -55,7 +62,19 @@ only what's specific to this script.
 - Plain functions, no class (DECISIONS D5); `Set-StrictMode -Version Latest`;
   `#Requires -RunAsAdministrator` alone on line 1 (the tests' sandbox copy
   drops exactly that line), then `-Version 5.1`, `-PSEdition Desktop`,
-  `-Modules OZOLogger`. PSWindowsUpdate is **not** in `#Requires`: a missing
+  `-Modules` OZO (1.10.0), OZOFiles (1.3.0) and OZOLogger (unpinned).
+  **Since 1.1.1** these come from the modules, not the script:
+  Test-OZOWow64Process, Get-OZORelaunchArgument, Invoke-OZO64BitRelaunch,
+  Invoke-OZOProcess, Test-OZOProcessScript, Get-OZOPropertyValue,
+  Test-OZOModuleSignature, Get-OZOPendingReboot (OZO) and Get-OZOReparsePoint
+  (OZOFiles, called with `-LiteralPath -Ancestors`). Test-OZORegistryKey,
+  Get-OZORegistryValue and Get-OZOUpdateRebootRequired were removed (only the
+  pending-reboot check used them). File.Tests F9 fails if the script defines
+  a function either module exports (it would shadow the module's copy).
+  The relaunch passes `-MessageAction` so its two lines are logged as they
+  happen, before the child's events (W64a checks the order), and
+  Test-OZOPendingReboot passes `-Verbose` on (a script's `-Verbose` doesn't
+  reach module functions; PR8). PSWindowsUpdate is **not** in `#Requires`: a missing
   or unsigned module fails only the update task. **Verified**: File.Tests F3.
 - Main block: `Test-OZOWow64Process` → `Invoke-OZO64BitRelaunch` (marker
   `OZO_WSD_RELAUNCHED`, passes `Reboot`, `SkipNetworkAdapterReset`, `WhatIf`,
@@ -159,6 +178,24 @@ From `Save-Module` into an empty temp folder, never imported, folder deleted
   scheduled tasks. **Verified** 2026-12-13.
 
 ## Test design
+
+- **Since 1.1.1, the module seams.** Functions.Tests imports the dev OZO and
+  OZOFiles modules; calls made inside a module are mocked with
+  `-ModuleName OZO` (`Invoke-OZOProcess` for the relaunch,
+  `Get-AuthenticodeSignature` for the signature check, and the private
+  `Test-OZORegistryKeyPresent`, `Get-OZORegistryValueData`,
+  `Get-OZOUpdateAgentRebootRequired` behind Get-OZOPendingReboot). In
+  Script.Tests the child loads the real dev modules through `#Requires`, and
+  the stub block replaces those four functions **in the OZO module's own
+  scope** (`. (Get-Module OZO) { Function script:... }`), since a
+  script-scope stub doesn't reach calls the module makes itself; the helpers
+  they call are global. If OZO renames one, the stub prints `STUB GUARD` and
+  exits 98 rather than read the real registry. The OZOLogger fixture carries
+  the real module's GUID, because OZOFiles' `RequiredModules` names it.
+- **XC3 (2026-12-16):** with the `SetShouldExit` line removed, a failure
+  still exits 1 and a pending restart 3010 with the real OZO 1.10.0 and
+  OZOFiles 1.3.0 loaded by `#Requires`, so these modules don't trigger the
+  lost-exit-code bug either (M59 stays equivalent); the guard stays.
 
 - `Tests/Unit/File.Tests.ps1`: static AST checks (requirements, version,
   strict mode, encoding, help, no WMI, no `$env:SystemRoot`, no

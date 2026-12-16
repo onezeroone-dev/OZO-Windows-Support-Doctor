@@ -2,6 +2,15 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (Pshelly, consolidation Phase 2)
+
+1.1.1 on `development`: the local copies of nine functions replaced by OZO
+1.10.0 and OZOFiles 1.3.0 (`#Requires` minimums), README, SECURITY, CHANGELOG.
+Suite 197 pass on 5.1 (new XC1-XC3, PR7, PR8, F9); PSSA 0 on 5.1 and 7.6.
+v1.1.0 passes all but the 6 new XC tests; four mutants killed. Real 32-bit
+relaunch through the dev OZO on the workstation: 64-bit child, exit 3010.
+Not pushed: Contesta audits first; SYSTEM-context lab check is Phase 3.
+
 ## 2026-12-13 (consultant, Gallery check)
 
 The human published 1.1.0. `-VerifyOnly`: Verified. Independent check: nupkg
