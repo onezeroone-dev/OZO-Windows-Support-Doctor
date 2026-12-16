@@ -20,9 +20,11 @@ A task that fails doesn't stop the tasks after it.
 The screenshot shows version 1.1.0 on a test computer. Every task succeeds, there are no Windows updates to install and no restart is pending, so the script exits with 0 (the exit code isn't shown). The line about `PendingFileRenameOperations` is information only: ordinary installers often leave file operations waiting for a restart, so the script doesn't count them as a pending reboot.
 
 ## Prerequisites
-This script requires Windows PowerShell 5.1 and four PowerShell modules from the [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1): `OZO` (version 1.10.0 or later), `OZOFiles` (version 1.3.0 or later), `OZOLogger` and `PSWindowsUpdate`. Without `OZO`, `OZOFiles` or `OZOLogger`, the script doesn't start.
+This script requires Windows PowerShell 5.1 and four PowerShell modules from the [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1): `OZO` (version 1.10.0 or later), `OZOFiles` (version 1.3.0 or later), `OZOLogger` and `PSWindowsUpdate`. If `OZO`, `OZOFiles` or `OZOLogger` is missing, or `OZO` or `OZOFiles` is older than that, the script doesn't start.
 
 The script uses only version 2.2.1.5 of `PSWindowsUpdate`, and only when it's installed for all users (in `Program Files\WindowsPowerShell\Modules`) with every code file signed by its publisher. Without it, the other tasks still run, but no updates are installed and the script exits with 1.
+
+The script doesn't check the signatures of `OZO`, `OZOFiles` or `OZOLogger`. Install them for all users, as below, and don't keep other copies in your own module folder (`Documents\WindowsPowerShell\Modules`), which Windows PowerShell searches first.
 
 Ensure your system is configured for the PowerShell Gallery, then run the following in an _Administrator_ PowerShell. On a computer where the PowerShell Gallery isn't trusted yet, which is the default, each command asks you to confirm installing from an untrusted repository.
 
