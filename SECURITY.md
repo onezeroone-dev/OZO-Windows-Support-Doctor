@@ -19,7 +19,7 @@ Reports about these alone aren't treated as vulnerabilities. The README says mor
 - **The script installs every pending update that Windows Update offers,** including drivers and optional updates, because it calls `PSWindowsUpdate` with `-AcceptAll`. WSUS or Windows Update for Business approvals still decide what's offered.
 - **`Reboot` restarts the computer without asking,** whatever else happened in the run, except when the script refused to run.
 - **The script cycles each active physical network adapter,** so the computer briefly loses its network connection. It skips the reset in a Remote Desktop session; use `SkipNetworkAdapterReset` to skip it otherwise.
-- **The One Zero One modules are used without a signature check:** any installed version of OZOLogger, and any version of OZO from 1.10.0 and of OZOFiles from 1.3.0. Only `PSWindowsUpdate` is pinned to one version and checked.
+- **The One Zero One modules are used without a signature check:** any installed version of OZOLogger, and any version of OZO from 1.10.0 and of OZOFiles from 1.3.0 (accepted for OZO and OZOFiles in version 1.1.1). Only `PSWindowsUpdate` is pinned to one version and checked.
 - **In 32-bit Windows PowerShell on 64-bit Windows, the script runs itself again with `-ExecutionPolicy Bypass`,** for that one process only.
 
 A way around one of the script's safeguards is still worth reporting: for example, a way to make it load a `PSWindowsUpdate` that isn't version 2.2.1.5, isn't signed by its publisher, or isn't installed for all users, or a change that the script makes with `-WhatIf`.

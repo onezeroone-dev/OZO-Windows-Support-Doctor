@@ -128,9 +128,9 @@ Describe "ozo-windows-support-doctor functions" {
         }
     }
 
-    Context "Relaunch through OZO, as the main block calls it (MF2)" {
+    Context "OZO's relaunch functions, through a copy of the main block's call (MF2)" {
         BeforeAll {
-            # The main block's call, with the script's marker, switches and logger
+            # A copy of the main block's call, with the script's marker, switches and logger; the main block itself is covered by Script.Tests R1-R5 and W64a-c
             Function Invoke-OZOTestRelaunch {
                 Param ([String] $ScriptPath, [Hashtable] $BoundParameters = @{})
                 return (Invoke-OZO64BitRelaunch -ScriptPath $ScriptPath -BoundParameters $BoundParameters -MarkerName "OZO_WSD_RELAUNCHED" -SwitchName "Reboot", "SkipNetworkAdapterReset" -MessageAction { Param ($Level, $Text) Write-OZOLog -Message $Text -Level $Level }).ExitCode
@@ -509,7 +509,7 @@ Describe "ozo-windows-support-doctor functions" {
             Mock Import-Module { $global:OZOImportWhatIf = [Boolean]$WhatIfPreference } -ParameterFilter { [String]$Name -like "*PSWindowsUpdate.psd1" }
         }
         AfterEach {
-            Remove-Variable -Name OZOModules, OZOImportWhatIf -Scope Global -ErrorAction SilentlyContinue
+            Remove-Variable -Name OZOModules, OZOImportWhatIf, OZORealSignatureCheck -Scope Global -ErrorAction SilentlyContinue
         }
         It "IM1 imports the checked 2.2.1.5 folder by its manifest's path" {
             $Result = Import-OZOPSWindowsUpdate
@@ -587,6 +587,22 @@ Describe "ozo-windows-support-doctor functions" {
             $Result.Imported | Should -BeFalse
             $Result.Reason | Should -Match "^Unable to check the folders of PSWindowsUpdate 2\.2\.1\.5 in .*: no access$"
             Should -Invoke Test-OZOModuleSignature -Times 0 -Exactly
+            Should -Invoke Import-Module -Times 0 -Exactly -ParameterFilter { [String]$Name -like "*PSWindowsUpdate.psd1" }
+        }
+        It "IM13 with the real Test-OZOModuleSignature, a signature that can't be read fails the check and names the file (fail closed)" {
+            $null = New-Item -ItemType Directory -Path $script:Base -Force
+            ForEach ($Name in @("PSWindowsUpdate.dll", "PSWindowsUpdate.psd1", "PSWindowsUpdate.psm1", "PSWindowsUpdate.Format.ps1xml")) { Set-Content -LiteralPath (Join-Path -Path $script:Base -ChildPath $Name) -Value "x" }
+            # The module's own function, invoked through its FunctionInfo, past the context's mock (Get-Module is mocked in this context, so Get-Command finds it)
+            $global:OZORealSignatureCheck = Get-Command -Name Test-OZOModuleSignature -CommandType Function -Module OZO
+            Mock Test-OZOModuleSignature { & $global:OZORealSignatureCheck @PesterBoundParameters }
+            Mock -ModuleName OZO Get-AuthenticodeSignature {
+                If ((Split-Path -Path $LiteralPath -Leaf) -eq "PSWindowsUpdate.dll") { throw "fake unreadable signature" }
+                [PSCustomObject]@{ Status = "Valid"; SignerCertificate = [PSCustomObject]@{ Thumbprint = "44F9A4D2BB68267E25C23A70F7DE78C112785BC3" }; TimeStamperCertificate = [PSCustomObject]@{ Thumbprint = "TS" } }
+            }
+            $Result = Import-OZOPSWindowsUpdate
+            $Result.Imported | Should -BeFalse
+            $Result.Reason | Should -Match "failed the signature check, so it wasn't loaded: PSWindowsUpdate\.dll: Unable to read the signature"
+            Should -Invoke Get-AuthenticodeSignature -ModuleName OZO -Times 4 -Exactly
             Should -Invoke Import-Module -Times 0 -Exactly -ParameterFilter { [String]$Name -like "*PSWindowsUpdate.psd1" }
         }
         It "IM12 the all-users folder is Program Files\WindowsPowerShell\Modules, from Windows rather than the environment" {

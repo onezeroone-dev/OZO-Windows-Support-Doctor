@@ -362,6 +362,13 @@ Describe "32-bit PowerShell on 64-bit Windows, relaunch logic (MF2)" {
         $Relaunch[0] | Should -BeLike ("Relaunch *\Sysnative\WindowsPowerShell\v1.0\powershell.exe *-File """ + $script:Copy + """* MARKER=1")
         @(Get-OZOCallLine -Run $Run | Where-Object { $_ -notlike "Relaunch *" }) | Should -BeNullOrEmpty
         $Run.Out | Should -Match "relaunching in 64-bit Windows PowerShell"
+        # The relaunch line is logged before the child starts and the exit code line after it (MessageAction); W64a checks the same with a real child, but skips without 32-bit PowerShell
+        $Started = Get-OZOIndex -Lines $Run.Lines -Pattern "^LOG Information: Running in 32-bit PowerShell on 64-bit Windows; relaunching in 64-bit Windows PowerShell\.$"
+        $Child = Get-OZOIndex -Lines $Run.Lines -Pattern "^CALL Relaunch "
+        $Finished = Get-OZOIndex -Lines $Run.Lines -Pattern ("^LOG Information: 64-bit Windows PowerShell finished with exit code " + $Code + "\.$")
+        $Started | Should -BeGreaterOrEqual 0
+        $Started | Should -BeLessThan $Child
+        $Finished | Should -BeGreaterThan $Child
         $Run.Code | Should -Be $Code
     }
     It "R2 passes on -Reboot, -SkipNetworkAdapterReset and -WhatIf, and -NonInteractive because this host had it" {

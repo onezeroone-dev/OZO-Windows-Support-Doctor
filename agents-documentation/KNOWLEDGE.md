@@ -14,7 +14,7 @@ only what's specific to this script.
   `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1`.
   From an agent's Bash tool:
   `env -u PSModulePath powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Tests\Invoke-UnitTests.ps1'`.
-  **1.1.1:** 197 tests (File 18, Functions 116, Script 63), all pass, exit 0,
+  **1.1.1:** 198 tests (File 18, Functions 117, Script 63; 198 after Contesta's audit added IM13), all pass, exit 0,
   about 2 minutes. **Verified** 2026-12-16 (Pshelly, 5.1.26100.10248, Pester
   6.2.0). The suite needs the development OZO and OZOFiles modules cloned
   beside this repo (`..\OZO-PowerShell-Module`, `..\OZOFiles-PowerShell-Module`,
