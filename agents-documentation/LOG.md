@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-17 (Contesta: pre-publication re-run of 1.1.1 at `5bc7c7d`; green)
+
+- Agents: Contesta. Code and tests not edited.
+- Official run, unelevated, the documented command from the repo root through Git Bash (`env -u PSModulePath powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Tests\Invoke-UnitTests.ps1'`): **198 passed on Windows PowerShell 5.1.26100.10248** (Pester 6.2.0, Windows 11 10.0.26300), exit 0, none skipped (W64a/b ran: 32-bit PowerShell present). Includes the two tests added after the audit (`2076d31`).
+- Refusal: F2 (PowerShell 7 refuses it) ran and passed; F3 checks the `#Requires` line statically. The suite has no child-process run against the installed OZO 1.9.1 and OZOFiles 1.2.0 (line 1 requires elevation, so an unelevated `-File` child stops there first); the module refusal was verified in the Phase 3 lab (Pshelly). Note only.
+
 ## 2026-12-16 (Pshelly, consolidation Phase 3 lab run)
 
 1.1.1 (`f4b0a1c`) run from SysWOW64 as SYSTEM in a scheduled task on the OZO
