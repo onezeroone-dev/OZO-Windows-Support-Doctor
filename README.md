@@ -24,7 +24,7 @@ This script requires Windows PowerShell 5.1 and four PowerShell modules from the
 
 The script uses only version 2.2.1.5 of `PSWindowsUpdate`, and only when it's installed for all users (in `Program Files\WindowsPowerShell\Modules`) with every code file signed by its publisher. Without it, the other tasks still run, but no updates are installed and the script exits with 1.
 
-The script doesn't check the signatures of `OZO`, `OZOFiles` or `OZOLogger`. Install them for all users, as below, and don't keep other copies in your own module folder (`Documents\WindowsPowerShell\Modules`), which Windows PowerShell searches first.
+The script doesn't check the signatures of `OZO`, `OZOFiles` or `OZOLogger`, and it runs them with Administrator rights. Install them for all users, as below, and don't keep other copies in your own module folder (`Documents\WindowsPowerShell\Modules`): Windows PowerShell searches it first, and anything running as you can change it without Administrator rights. To check the copies you installed, follow each module's verified-upgrade procedure: the [OZO verified-upgrade procedure](https://github.com/onezeroone-dev/OZO-PowerShell-Module/blob/main/Documentation/Verified-Upgrade.md), the [OZOFiles verified-upgrade procedure](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module/blob/main/Documentation/Verified-Upgrade.md) and the [OZOLogger verified-upgrade procedure](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module/blob/main/Documentation/Verified-Upgrade.md).
 
 Ensure your system is configured for the PowerShell Gallery, then run the following in an _Administrator_ PowerShell. On a computer where the PowerShell Gallery isn't trusted yet, which is the default, each command asks you to confirm installing from an untrusted repository.
 
@@ -84,7 +84,7 @@ Messages stay on the computer, in the Windows event log. They include drive lett
 ## Notes
 Run this script in an interactive _Administrator_ Windows PowerShell session. In a session that isn't interactive, such as a scheduled task that runs whether or not anyone is logged on, or a PowerShell Direct session, it refuses to run and exits with 1. From 32-bit PowerShell on 64-bit Windows, it runs itself again in 64-bit Windows PowerShell and exits with that run's exit code.
 
-Anything that starts the script from 32-bit PowerShell, such as a 32-bit deployment agent, should pass `-ExecutionPolicy` (for example `-ExecutionPolicy Bypass`). 32-bit Windows PowerShell has its own execution policy, which is often unset on client computers and so is Restricted, even where 64-bit Windows PowerShell allows scripts; without the parameter, the script can't start at all. The script passes `-ExecutionPolicy Bypass` to its 64-bit run itself.
+Anything that starts the script from 32-bit PowerShell, such as a 32-bit deployment agent, should pass `-ExecutionPolicy` (for example `-ExecutionPolicy Bypass`). 32-bit Windows PowerShell has its own execution policy, which is often unset on client computers and so is Restricted, even where 64-bit Windows PowerShell allows scripts; without the parameter, the script can't start at all. The script passes `-ExecutionPolicy Bypass` to its 64-bit run itself. Where Group Policy sets the execution policy, it takes precedence over `-ExecutionPolicy`, so the script runs only if that policy allows it.
 
 A run can take a long time. On a test computer, DISM took 13 to 20 minutes, and a run that installed four updates, including a cumulative update, took 47 minutes.
 
