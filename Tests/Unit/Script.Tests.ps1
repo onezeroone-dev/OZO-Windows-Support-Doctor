@@ -43,6 +43,40 @@ Describe "A clean run" {
     }
 }
 
+Describe "Module prerequisites and exit codes under #Requires (1.1.1)" {
+    BeforeAll {
+        # A copy without the SetShouldExit guard, to see whether the modules that #Requires loads would lose the exit code by themselves (powershell-pitfalls.md: exit code 0 under #Requires)
+        $script:Unguarded = New-OZOSandboxCopy -Path $script:Target -Stub $script:OZOStub
+        $Text = [System.IO.File]::ReadAllText($script:Unguarded)
+        $script:GuardFound = $Text.Contains('$Host.SetShouldExit($ExitCode)')
+        [System.IO.File]::WriteAllText($script:Unguarded, $Text.Replace('$Host.SetShouldExit($ExitCode)', '# guard removed by the test'), [System.Text.Encoding]::ASCII)
+    }
+    It "XC1 loads the development OZO 1.10.0 and OZOFiles 1.3.0 through #Requires, never another copy" {
+        $Run = Invoke-OZOSut
+        $Run.Out | Should -Match ("(?m)^STUB MODULE OZO 1\.10\.0 " + [Regex]::Escape((Join-Path -Path $script:OZODevModuleRoot[0] -ChildPath "OZO")) + "\s*$")
+        $Run.Out | Should -Match ("(?m)^STUB MODULE OZOFiles 1\.3\.0 " + [Regex]::Escape((Join-Path -Path $script:OZODevModuleRoot[1] -ChildPath "OZOFiles")) + "\s*$")
+        $Run.Code | Should -Be 0
+    }
+    It "XC2 a failed task still exits 1, and a pending restart 3010, with the guard in place (<Case>)" -ForEach @(
+        @{ Case = "failure"; Machine = @{ SfcExit = 1 }; Expected = 1 },
+        @{ Case = "refusal"; Machine = @{ Interactive = $false }; Expected = 1 },
+        @{ Case = "restart pending"; Machine = @{ WuReboot = "yes" }; Expected = 3010 }
+    ) {
+        $Run = Invoke-OZOSut -Machine $Machine
+        $Run.Out | Should -Match "(?m)^STUB MODULE OZOFiles 1\.3\.0 "
+        $Run.Code | Should -Be $Expected
+    }
+    It "XC3 without the SetShouldExit guard, a failure still exits 1 and a pending restart 3010: OZO and OZOFiles don't trigger the lost exit code (<Case>)" -ForEach @(
+        @{ Case = "failure"; Machine = @{ SfcExit = 1 }; Expected = 1 },
+        @{ Case = "restart pending"; Machine = @{ WuReboot = "yes" }; Expected = 3010 }
+    ) {
+        $script:GuardFound | Should -BeTrue -Because "the test removes the guard line, so it must be there to remove"
+        $Run = Invoke-OZOChild -Copy $script:Unguarded -Machine $Machine
+        $Run.Out | Should -Match "(?m)^STUB MODULE OZOFiles 1\.3\.0 "
+        $Run.Code | Should -Be $Expected
+    }
+}
+
 Describe "Exit codes and task results (MF7, D5)" {
     It "E1 SFC exiting with 1 is a warning with the exit code, not 'Repaired', and the run exits 1 (SF2)" {
         $Run = Invoke-OZOSut -Machine @{ SfcExit = 1 }
@@ -328,6 +362,13 @@ Describe "32-bit PowerShell on 64-bit Windows, relaunch logic (MF2)" {
         $Relaunch[0] | Should -BeLike ("Relaunch *\Sysnative\WindowsPowerShell\v1.0\powershell.exe *-File """ + $script:Copy + """* MARKER=1")
         @(Get-OZOCallLine -Run $Run | Where-Object { $_ -notlike "Relaunch *" }) | Should -BeNullOrEmpty
         $Run.Out | Should -Match "relaunching in 64-bit Windows PowerShell"
+        # The relaunch line is logged before the child starts and the exit code line after it (MessageAction); W64a checks the same with a real child, but skips without 32-bit PowerShell
+        $Started = Get-OZOIndex -Lines $Run.Lines -Pattern "^LOG Information: Running in 32-bit PowerShell on 64-bit Windows; relaunching in 64-bit Windows PowerShell\.$"
+        $Child = Get-OZOIndex -Lines $Run.Lines -Pattern "^CALL Relaunch "
+        $Finished = Get-OZOIndex -Lines $Run.Lines -Pattern ("^LOG Information: 64-bit Windows PowerShell finished with exit code " + $Code + "\.$")
+        $Started | Should -BeGreaterOrEqual 0
+        $Started | Should -BeLessThan $Child
+        $Finished | Should -BeGreaterThan $Child
         $Run.Code | Should -Be $Code
     }
     It "R2 passes on -Reboot, -SkipNetworkAdapterReset and -WhatIf, and -NonInteractive because this host had it" {
@@ -368,6 +409,7 @@ Describe "From 32-bit Windows PowerShell on 64-bit Windows, real runs (MF2)" {
         If (-not $script:Has32) { Set-ItResult -Skipped -Because "this machine has no 32-bit Windows PowerShell" }
         $Run = Invoke-OZOSut -PowerShell $script:PowerShell32 -Machine @{ Wow64 = "real"; RealRelaunch = $true }
         $Run.Out | Should -Match "relaunching in 64-bit Windows PowerShell"
+        (Get-OZOIndex -Lines $Run.Lines -Pattern "relaunching in 64-bit Windows PowerShell") | Should -BeLessThan (Get-OZOIndex -Lines $Run.Lines -Pattern "^CALL ") -Because "the relaunch is logged as it happens, before the child's own work (MessageAction)"
         (Get-OZOCallLine -Run $Run) | Should -Contain "Process sfc.exe /scannow"
         $Run.Out | Should -Match "finished with exit code 0"
         $Run.Code | Should -Be 0

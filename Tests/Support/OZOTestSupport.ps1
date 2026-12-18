@@ -9,6 +9,18 @@ $script:OZOScriptName   = "ozo-windows-support-doctor.ps1"
 $script:OZOScriptPath   = Join-Path -Path $script:OZORepoRoot -ChildPath $script:OZOScriptName
 $script:OZOFixtureRoot  = Join-Path -Path $script:OZORepoRoot -ChildPath "Tests\Fixtures"
 $script:OZOModuleFixture = Join-Path -Path $script:OZOFixtureRoot -ChildPath "Modules"
+# The development copies of the OZO and OZOFiles modules, cloned beside this repo (never the Gallery's copies): the script requires OZO 1.10.0 and OZOFiles 1.3.0
+$script:OZODevModuleRoot = @(
+    [System.IO.Path]::GetFullPath((Join-Path -Path $script:OZORepoRoot -ChildPath "..\OZO-PowerShell-Module")),
+    [System.IO.Path]::GetFullPath((Join-Path -Path $script:OZORepoRoot -ChildPath "..\OZOFiles-PowerShell-Module"))
+)
+$script:OZODevModuleManifest = @(
+    (Join-Path -Path $script:OZODevModuleRoot[0] -ChildPath "OZO\OZO.psd1"),
+    (Join-Path -Path $script:OZODevModuleRoot[1] -ChildPath "OZOFiles\OZOFiles.psd1")
+)
+ForEach ($Manifest in $script:OZODevModuleManifest) {
+    If (-not (Test-Path -LiteralPath $Manifest -PathType Leaf)) { throw ("The tests need the development module " + $Manifest + "; clone OZO-PowerShell-Module and OZOFiles-PowerShell-Module beside this repo, on their development branches.") }
+}
 # The signing certificate of PSWindowsUpdate 2.2.1.5 (PaulBlart's security review, M1; DECISIONS D5)
 $script:OZOPSWUThumbprint = "44F9A4D2BB68267E25C23A70F7DE78C112785BC3"
 
@@ -135,8 +147,9 @@ $script:OZOStub = @'
 If ([String]::IsNullOrEmpty($env:OZO_FAKE)) { [Console]::WriteLine("STUB GUARD: OZO_FAKE isn't set"); exit 99 }
 [AppDomain]::CurrentDomain.SetData("OZOFake", ($env:OZO_FAKE | ConvertFrom-Json))
 [Console]::WriteLine("STUBS LOADED")
-Function Get-OZOStubFake { [AppDomain]::CurrentDomain.GetData("OZOFake") }
-Function Write-OZOStubCall { Param ([String] $Text) [Console]::WriteLine("CALL " + $Text) }
+# The helpers are global, so that the fakes injected into the OZO module's scope (below) reach them too
+Function global:Get-OZOStubFake { [AppDomain]::CurrentDomain.GetData("OZOFake") }
+Function global:Write-OZOStubCall { Param ([String] $Text) [Console]::WriteLine("CALL " + $Text) }
 Function New-OZOLogger { $Logger = [PSCustomObject]@{ Kind = "FakeLogger" }; $Logger | Add-Member -MemberType ScriptMethod -Name Write -Value { Param ($Message, $Level) [Console]::WriteLine("LOG " + $Level + ": " + $Message) }; return $Logger }
 Function Get-CimInstance {
     Param ($ClassName, $Filter, $Namespace, $ErrorAction)
@@ -167,7 +180,7 @@ Function Start-Process {
     If ($Leaf -eq "powershell.exe" -and (Get-OZOStubFake).RealRelaunch) { Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -ArgumentList ([String]$ArgumentList -replace '-WindowStyle Hidden ', '') -Wait -NoNewWindow; return }
     Write-OZOStubCall ("Process " + $Leaf + " " + $ArgumentList)
 }
-Function Invoke-OZOProcess {
+Function global:Invoke-OZOStubProcess {
     Param ($FilePath, $Arguments)
     $F = Get-OZOStubFake
     $Leaf = Split-Path -Path $FilePath -Leaf
@@ -182,6 +195,7 @@ Function Invoke-OZOProcess {
     If ($Leaf -eq "gpupdate.exe") { return [Int32]$F.GpupdateExit }
     throw ("STUB: unexpected program " + $FilePath)
 }
+Function Invoke-OZOProcess { Param ($FilePath, $Arguments) Invoke-OZOStubProcess -FilePath $FilePath -Arguments $Arguments }
 Function Repair-WindowsImage {
     Param ([Switch] $Online, [Switch] $RestoreHealth, [Switch] $NoRestart, $ErrorAction)
     $F = Get-OZOStubFake
@@ -228,7 +242,7 @@ Function Test-Path {
     Microsoft.PowerShell.Management\Test-Path @PSBoundParameters
 }
 Function Get-ItemProperty { Param ($Path, $Name, $ErrorAction) $F = Get-OZOStubFake; If (@($F.Pfro).Count -gt 0) { return [PSCustomObject]@{ PendingFileRenameOperations = @($F.Pfro) } }; throw "Fake: the property doesn't exist." }
-Function Get-OZORegistryValue {
+Function global:Get-OZOStubRegistryValue {
     Param ($Path, $Name)
     $F = Get-OZOStubFake
     If ($Name -eq "PendingFileRenameOperations") { return @($F.Pfro) }
@@ -236,7 +250,24 @@ Function Get-OZORegistryValue {
     If ($Path -like "*\ComputerName\ComputerName") { return $F.PendingName }
     throw ("STUB: unexpected registry value " + $Path + " " + $Name)
 }
-Function Get-OZOUpdateRebootRequired { $F = Get-OZOStubFake; If ($F.WuReboot -eq "throw") { throw "Fake: the Windows Update Agent can't be reached." }; return ($F.WuReboot -eq "yes") }
+Function global:Get-OZOStubUpdateReboot { $F = Get-OZOStubFake; If ($F.WuReboot -eq "throw") { throw "Fake: the Windows Update Agent can't be reached." }; return ($F.WuReboot -eq "yes") }
+# Version 1.1.0 and earlier: the script's own copies of these seams
+Function Get-OZORegistryValue { Param ($Path, $Name) Get-OZOStubRegistryValue -Path $Path -Name $Name }
+Function Get-OZOUpdateRebootRequired { Get-OZOStubUpdateReboot }
+# Version 1.1.1 and later: the OZO module's own functions call these seams inside the module, where a script-scope stub can't reach, so replace them in the module's scope.
+# Fail closed if one has been renamed, rather than let a test read the real registry or start a real process. Version 1.0.0 doesn't load OZO.
+$OZOStubModule = Get-Module -Name OZO
+If ($null -ne $OZOStubModule) {
+    $OZOStubMissing = @(. $OZOStubModule { @("Invoke-OZOProcess", "Test-OZORegistryKeyPresent", "Get-OZORegistryValueData", "Get-OZOUpdateAgentRebootRequired") | Where-Object { $null -eq (Get-Item -LiteralPath ("Function:\" + $_) -ErrorAction SilentlyContinue) } })
+    If ($OZOStubMissing.Count -gt 0) { [Console]::WriteLine("STUB GUARD: the OZO module has no " + ($OZOStubMissing -join ", ")); exit 98 }
+    . $OZOStubModule {
+        Function script:Invoke-OZOProcess { Param ($FilePath, $Arguments) Invoke-OZOStubProcess -FilePath $FilePath -Arguments $Arguments }
+        Function script:Test-OZORegistryKeyPresent { Param ($Path) return (@((Get-OZOStubFake).RegistryKeys) -contains $Path) }
+        Function script:Get-OZORegistryValueData { Param ($Path, $Name) Get-OZOStubRegistryValue -Path $Path -Name $Name }
+        Function script:Get-OZOUpdateAgentRebootRequired { Get-OZOStubUpdateReboot }
+    }
+    ForEach ($OZOStubLoaded in @(Get-Module -Name OZO, OZOFiles)) { [Console]::WriteLine("STUB MODULE " + $OZOStubLoaded.Name + " " + $OZOStubLoaded.Version + " " + $OZOStubLoaded.ModuleBase) }
+}
 Function Test-OZOInteractiveSession { [Boolean](Get-OZOStubFake).Interactive }
 If ((Get-OZOStubFake).Wow64 -ne "real") { Function Test-OZOWow64Process { ((Get-OZOStubFake).Wow64 -eq "1") } }
 Function Restart-Computer { [CmdletBinding(SupportsShouldProcess = $true)] Param ([Switch] $Force) If ($PSCmdlet.ShouldProcess("computer", "Restart")) { If ((Get-OZOStubFake).RestartThrows) { throw "Fake: restart refused." }; Write-OZOStubCall "Restart-Computer" } }
@@ -247,7 +278,7 @@ If (-not [String]::IsNullOrEmpty((Get-OZOStubFake).ThrowIn)) { Set-Item -Literal
 
 Function Invoke-OZOChild {
     # Runs a stubbed sandbox copy with "powershell.exe -File" against a fake machine; returns an object with Out (text, one line per output line), Lines and Code.
-    # PSModulePath points at the fixture modules (OZOLogger and PSWindowsUpdate stand-ins, which load quietly) and at Windows PowerShell's own modules only.
+    # PSModulePath points at the fixture modules (OZOLogger and PSWindowsUpdate stand-ins, which load quietly), the development OZO and OZOFiles modules, and Windows PowerShell's own modules only.
     Param (
         [Parameter(Mandatory = $true)][String] $Copy,
         [String[]] $Argument = @(),
@@ -260,7 +291,7 @@ Function Invoke-OZOChild {
     ForEach ($Key in $Machine.Keys) { $Fake[$Key] = $Machine[$Key] }
     $Variables = @{
         OZO_FAKE           = ($Fake | ConvertTo-Json -Depth 6 -Compress)
-        PSModulePath       = ($script:OZOModuleFixture + ";" + (Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "WindowsPowerShell\v1.0\Modules"))
+        PSModulePath       = ((@($script:OZOModuleFixture) + $script:OZODevModuleRoot + @(Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "WindowsPowerShell\v1.0\Modules")) -join ";")
         SESSIONNAME        = $SessionName
         OZO_WSD_RELAUNCHED = $null
     }

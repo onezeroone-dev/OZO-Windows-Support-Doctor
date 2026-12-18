@@ -2,28 +2,33 @@
 
 Last handoff: 2026-12-13
 
-**1.1.0 on `development` is ready to release; waiting for the human's OK to
-`merge-release`.** On 2026-12-13 the first real lab run on the rebuilt AD lab
-client passed (exit codes 1, 3010 and 0 seen; SFC exits 0 after a real
-repair, so D6 holds) and found one bug, fixed test first (D8: the update
-search counted every pending update as one). New 1.1.0 screenshot; Commela's
-docs pass; Lawra's check clean (OK to release); Contesta's final audit and
-confirming run: **green and sound, 189/189**, PSScriptAnalyzer 0
-(`reviews/contesta-final-2026-12-13.md`). The human approved D5-D7 on
-2026-12-13 (D9). The old branch `feature/windows-health-maintenance-tasks`
-is deleted, and OZO-Publish-PowerShell's JSON lists 1.1.0.
+**1.1.1 in progress on `development` (2026-12-16, consolidation Phase 2,
+`~/Git/Orchestrator/claude/plans/orchestrator-function-consolidation-plan-1.md`).**
+The script calls OZO 1.10.0 and OZOFiles 1.3.0 instead of its own copies;
+committed, not pushed. Next: Contesta's audit, then push; Phase 3 runs the
+32-bit relaunch as SYSTEM on the OZO Lab Windows client (needs OZO 1.10.0
+and OZOFiles 1.3.0 installed there from the dev repos, as they aren't on
+the Gallery yet); Phase 4 publishes the modules before this script.
+
+**1.1.0 is released and on the Gallery, signed and verified
+(2026-12-13).** PR #2 squash-merged (`5bdb64d`), tag v1.1.0,
+https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/releases/tag/v1.1.0;
+`development` rebuilt from `main`. The human published; the consultant
+verified both ways: OZO-Publish-PowerShell `-VerifyOnly` ("Verified"), and
+independently (nupkg id and version 1.1.0, dependency OZOLogger unpinned as
+`SECURITY.md` accepts, signature Valid with the Sectigo thumbprint and
+timestamped, script equal to `git archive` of the tag byte for byte).
+The human approved the release and D8 (D10).
 
 ## Blocker
 
-None. Release waits only on the human's OK.
+None.
 
 ## Next steps
 
-1. **Ask the human**, then run `merge-release` (public: tag v1.1.0). Set the
-   CHANGELOG 1.1.0 date (still 2026-Dec-12) to the release date first.
-2. The human publishes with OZO-Publish-PowerShell 2.0.0 (set `"Publish":
-   true` for this script in its JSON); the consultant verifies
-   (`~/Git/Orchestrator/claude/knowledge/powershell-gallery-publishing.md`).
+1. 1.1.1: Contesta's audit, push, Phase 3 lab check, then release after the
+   modules are on the Gallery (see the top).
+2. Optional, the human decides: the open lab items below.
 
 ## Done but unverified
 
@@ -34,8 +39,7 @@ None. Release waits only on the human's OK.
 
 ## Open questions (for the human to review)
 
-- D8 (log wording after the lab fix; no flow or exit code change). Made
-  after the human's approval of D5-D7, so still for review.
+- ~~D8~~: approved by the human with the release, 2026-12-13.
 - `SECURITY.md` accepted risks (`-AcceptAll` scope, OZOLogger unpinned):
   the human approved "all decisions" on 2026-12-13, which the consultant
   reads as accepting both; remove a bullet if either gets fixed instead.

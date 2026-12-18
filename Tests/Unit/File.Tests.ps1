@@ -28,15 +28,16 @@ Describe "Script file" {
         & pwsh -NoProfile -NonInteractive -Command $Command
         $LASTEXITCODE | Should -Be 0
     }
-    It "F3 requires elevation on line 1, Windows PowerShell 5.1, the Desktop edition and OZOLogger, but not PSWindowsUpdate (SF1, D4, D5)" {
+    It "F3 requires elevation on line 1, Windows PowerShell 5.1, the Desktop edition, OZO 1.10.0, OZOFiles 1.3.0 and OZOLogger, but not PSWindowsUpdate (SF1, D4, D5)" {
         (Get-Content -LiteralPath $script:OZOScriptPath -TotalCount 1) | Should -BeExactly "#Requires -RunAsAdministrator"
         $script:Ast.ScriptRequirements.IsElevationRequired | Should -BeTrue
         $script:Ast.ScriptRequirements.RequiredPSVersion | Should -Be ([Version]"5.1")
         @($script:Ast.ScriptRequirements.RequiredPSEditions) | Should -Be @("Desktop")
-        @($script:Ast.ScriptRequirements.RequiredModules | ForEach-Object { $_.Name }) | Should -Be @("OZOLogger") -Because "a missing PSWindowsUpdate fails only the update task (D5)"
+        @($script:Ast.ScriptRequirements.RequiredModules | ForEach-Object { $_.Name }) | Should -Be @("OZO", "OZOFiles", "OZOLogger") -Because "a missing PSWindowsUpdate fails only the update task (D5)"
+        @($script:Ast.ScriptRequirements.RequiredModules | ForEach-Object { [String]$_.Version }) | Should -Be @("1.10.0", "1.3.0", "") -Because "1.1.1 calls functions that OZO 1.10.0 and OZOFiles 1.3.0 added; OZOLogger stays unpinned (SECURITY.md)"
     }
-    It "F4 is version 1.1.0 (D5)" {
-        $script:Text | Should -Match '(?m)^\s*\.VERSION 1\.1\.0\s*$'
+    It "F4 is version 1.1.1 (D5)" {
+        $script:Text | Should -Match '(?m)^\s*\.VERSION 1\.1\.1\s*$'
     }
     It "F5 uses strict mode (SF9)" {
         @($script:Ast.EndBlock.Statements | Where-Object { $_.Extent.Text -eq "Set-StrictMode -Version Latest" }).Count | Should -Be 1
@@ -53,6 +54,11 @@ Describe "Script file" {
         @($Help.Parameters.Keys) | Should -Contain "REBOOT"
         @($Help.Parameters.Keys) | Should -Contain "SKIPNETWORKADAPTERRESET"
         @($script:Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath }) | Should -Be @("Reboot", "SkipNetworkAdapterReset")
+    }
+    It "F9 defines no function that OZO or OZOFiles exports, which would shadow the module's copy (1.1.1)" {
+        $Exported = @($script:OZODevModuleManifest | ForEach-Object { @((Import-PowerShellDataFile -LiteralPath $_).FunctionsToExport) })
+        $Exported | Should -Contain "Invoke-OZO64BitRelaunch" -Because "the manifests are the development modules the script requires"
+        @($script:FunctionNames | Where-Object { $Exported -contains $_ }) | Should -BeNullOrEmpty
     }
     It "F8 uses only approved verbs in its function names" {
         $Approved = @(Get-Verb | ForEach-Object { $_.Verb })

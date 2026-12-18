@@ -20,13 +20,17 @@ A task that fails doesn't stop the tasks after it.
 The screenshot shows version 1.1.0 on a test computer. Every task succeeds, there are no Windows updates to install and no restart is pending, so the script exits with 0 (the exit code isn't shown). The line about `PendingFileRenameOperations` is information only: ordinary installers often leave file operations waiting for a restart, so the script doesn't count them as a pending reboot.
 
 ## Prerequisites
-This script requires Windows PowerShell 5.1 and two PowerShell modules from the [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1): `OZOLogger` and `PSWindowsUpdate`.
+This script requires Windows PowerShell 5.1 and four PowerShell modules from the [PowerShell Gallery](https://learn.microsoft.com/en-us/powershell/scripting/gallery/overview?view=powershell-5.1): `OZO` (version 1.10.0 or later), `OZOFiles` (version 1.3.0 or later), `OZOLogger` and `PSWindowsUpdate`. If `OZO`, `OZOFiles` or `OZOLogger` is missing, or `OZO` or `OZOFiles` is older than that, the script doesn't start.
 
 The script uses only version 2.2.1.5 of `PSWindowsUpdate`, and only when it's installed for all users (in `Program Files\WindowsPowerShell\Modules`) with every code file signed by its publisher. Without it, the other tasks still run, but no updates are installed and the script exits with 1.
+
+The script doesn't check the signatures of `OZO`, `OZOFiles` or `OZOLogger`, and it runs them with Administrator rights. Install them for all users, as below, and don't keep other copies in your own module folder (`Documents\WindowsPowerShell\Modules`): Windows PowerShell searches it first, and anything running as you can change it without Administrator rights. To check the copies you installed, follow each module's verified-upgrade procedure: the [OZO verified-upgrade procedure](https://github.com/onezeroone-dev/OZO-PowerShell-Module/blob/main/Documentation/Verified-Upgrade.md), the [OZOFiles verified-upgrade procedure](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module/blob/main/Documentation/Verified-Upgrade.md) and the [OZOLogger verified-upgrade procedure](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module/blob/main/Documentation/Verified-Upgrade.md).
 
 Ensure your system is configured for the PowerShell Gallery, then run the following in an _Administrator_ PowerShell. On a computer where the PowerShell Gallery isn't trusted yet, which is the default, each command asks you to confirm installing from an untrusted repository.
 
 ```powershell
+Install-Module OZO -MinimumVersion 1.10.0 -Repository PSGallery -Scope AllUsers
+Install-Module OZOFiles -MinimumVersion 1.3.0 -Repository PSGallery -Scope AllUsers
 Install-Module OZOLogger -Repository PSGallery -Scope AllUsers
 Install-Module PSWindowsUpdate -RequiredVersion 2.2.1.5 -Repository PSGallery -Scope AllUsers
 ```
@@ -80,10 +84,12 @@ Messages stay on the computer, in the Windows event log. They include drive lett
 ## Notes
 Run this script in an interactive _Administrator_ Windows PowerShell session. In a session that isn't interactive, such as a scheduled task that runs whether or not anyone is logged on, or a PowerShell Direct session, it refuses to run and exits with 1. From 32-bit PowerShell on 64-bit Windows, it runs itself again in 64-bit Windows PowerShell and exits with that run's exit code.
 
+Anything that starts the script from 32-bit PowerShell, such as a 32-bit deployment agent, should pass `-ExecutionPolicy` (for example `-ExecutionPolicy Bypass`). 32-bit Windows PowerShell has its own execution policy, which is often unset on client computers and so is Restricted, even where 64-bit Windows PowerShell allows scripts; without the parameter, the script can't start at all. The script passes `-ExecutionPolicy Bypass` to its 64-bit run itself. Where Group Policy sets the execution policy, it takes precedence over `-ExecutionPolicy`, so the script runs only if that policy allows it.
+
 A run can take a long time. On a test computer, DISM took 13 to 20 minutes, and a run that installed four updates, including a cumulative update, took 47 minutes.
 
 ## Testing
-The unit tests need Pester 5.5 or later. They use fakes for everything that would change the computer, and refuse to run elevated. Run them in a Windows PowerShell 5.1 session that isn't elevated, from the repository root:
+The unit tests need Pester 5.5 or later, and the development copies of the `OZO` and `OZOFiles` modules: clone [OZO-PowerShell-Module](https://github.com/onezeroone-dev/OZO-PowerShell-Module) and [OZOFiles-PowerShell-Module](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module) next to this repository, and check out their `development` branches. The tests never use installed copies of these modules. They use fakes for everything that would change the computer, and refuse to run elevated. Run them in a Windows PowerShell 5.1 session that isn't elevated, from the repository root:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1

@@ -1,10 +1,10 @@
 #Requires -RunAsAdministrator
 #Requires -Version 5.1
 #Requires -PSEdition Desktop
-#Requires -Modules OZOLogger
+#Requires -Modules @{ModuleName="OZO";ModuleVersion="1.10.0"},@{ModuleName="OZOFiles";ModuleVersion="1.3.0"},OZOLogger
 
 <#PSScriptInfo
-    .VERSION 1.1.0
+    .VERSION 1.1.1
     .GUID 33232476-5644-44d8-ae63-e3739af537a6
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
@@ -93,38 +93,6 @@ Function Write-OZOLog {
     }
 }
 
-# Get-OZOPropertyValue function
-Function Get-OZOPropertyValue {
-    <#
-        .SYNOPSIS
-        Returns the value of an object's property, or $null when the object or the property doesn't exist, without failing under strict mode.
-        .PARAMETER InputObject
-        Specifies the object.
-        .PARAMETER Name
-        Specifies the property's name.
-    #>
-    # Parameters
-    [CmdletBinding()]
-    Param (
-        [Parameter(Mandatory = $true)][AllowNull()][Object] $InputObject,
-        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String] $Name
-    )
-    # Determine if there is no object
-    If ($null -eq $InputObject) {
-        # No object; return nothing
-        return $null
-    }
-    # Get the property
-    $Property = $InputObject.PSObject.Properties[$Name]
-    # Determine if the property doesn't exist
-    If ($null -eq $Property) {
-        # Property doesn't exist; return nothing
-        return $null
-    }
-    # Return the property's value
-    return $Property.Value
-}
-
 # New-OZOTaskResult function
 Function New-OZOTaskResult {
     <#
@@ -186,154 +154,6 @@ Function Test-OZORemoteDesktopSession {
     return ([String]$env:SESSIONNAME -like "RDP-*")
 }
 
-# Test-OZOWow64Process function
-Function Test-OZOWow64Process {
-    <#
-        .SYNOPSIS
-        Returns true when this is a 32-bit process on 64-bit Windows.
-    #>
-    # Parameters
-    [CmdletBinding()]
-    [OutputType([Boolean])]
-    Param ()
-    # Return true when the operating system is 64-bit and this process isn't
-    return ([Environment]::Is64BitOperatingSystem -eq $true -and [Environment]::Is64BitProcess -eq $false)
-}
-
-# Get-OZORelaunchArgument function
-Function Get-OZORelaunchArgument {
-    <#
-        .SYNOPSIS
-        Builds the command line that runs this script again in 64-bit Windows PowerShell, with the same switches.
-        .DESCRIPTION
-        Passes on -Reboot, -SkipNetworkAdapterReset, -WhatIf, -Confirm, -Verbose and -Debug when they are set; a switch set to false is the default, so it is left out. Passes on -NonInteractive when this host was started with it. Quotes the script path, which Windows doesn't allow to contain a double quote.
-        .PARAMETER ScriptPath
-        Specifies the full path of this script.
-        .PARAMETER BoundParameters
-        Specifies this script's $PSBoundParameters.
-        .PARAMETER HostArgument
-        Specifies this host's command-line arguments. The default is [Environment]::GetCommandLineArgs().
-    #>
-    # Parameters
-    [CmdletBinding()]
-    [OutputType([String])]
-    Param (
-        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String] $ScriptPath,
-        [Parameter(Mandatory = $true)][AllowEmptyCollection()][Hashtable] $BoundParameters,
-        [Parameter(Mandatory = $false)][AllowEmptyCollection()][String[]] $HostArgument = [Environment]::GetCommandLineArgs()
-    )
-    # Start with the execution policy; the operator already chose to run this file, so the relaunch bypasses only the process-level policy for the same file
-    [System.Collections.Generic.List[String]] $Arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass")
-    # Determine if this host was started with -NonInteractive (any prefix from -noni up)
-    If (@($HostArgument | Where-Object { $_ -match '^[-/]noni(n|nt|nte|nter|ntera|nterac|nteract|nteracti|nteractiv|nteractive)?$' }).Count -gt 0) {
-        # Host was started with -NonInteractive; pass it on
-        $Arguments.Add("-NonInteractive")
-    }
-    # Add the script path, quoted
-    $Arguments.Add("-File")
-    $Arguments.Add(('"' + $ScriptPath + '"'))
-    # Iterate over the switches this script passes on
-    ForEach ($Name in @("Reboot", "SkipNetworkAdapterReset", "WhatIf", "Confirm", "Verbose", "Debug")) {
-        # Determine if the switch is set
-        If ($BoundParameters.ContainsKey($Name) -eq $true -and [Boolean]$BoundParameters[$Name] -eq $true) {
-            # Switch is set; pass it on
-            $Arguments.Add("-" + $Name)
-        }
-    }
-    # Return the arguments as one command line
-    return ($Arguments -join " ")
-}
-
-# Invoke-OZOProcess function
-Function Invoke-OZOProcess {
-    <#
-        .SYNOPSIS
-        Starts a program in this console, waits for it and returns its exit code.
-        .PARAMETER FilePath
-        Specifies the program to start.
-        .PARAMETER Arguments
-        Specifies the program's command line, quoted as the program expects.
-    #>
-    # Parameters
-    [CmdletBinding()]
-    [OutputType([Int32])]
-    Param (
-        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String] $FilePath,
-        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String] $Arguments
-    )
-    # Start without the shell, so the child shares this console and inherits this environment; Start-Process -Wait would lose the exit code
-    $StartInfo = New-Object -TypeName System.Diagnostics.ProcessStartInfo -ArgumentList $FilePath, $Arguments
-    $StartInfo.UseShellExecute = $false
-    $Process = [System.Diagnostics.Process]::Start($StartInfo)
-    # Try to wait for the program to finish
-    Try {
-        $Process.WaitForExit()
-        # Success; return its exit code
-        return [Int32]$Process.ExitCode
-    } Finally {
-        # Release the process
-        $Process.Dispose()
-    }
-}
-
-# Invoke-OZO64BitRelaunch function
-Function Invoke-OZO64BitRelaunch {
-    <#
-        .SYNOPSIS
-        Runs this script again in 64-bit Windows PowerShell and returns that run's exit code.
-        .DESCRIPTION
-        From 32-bit PowerShell on 64-bit Windows, System32 points at the 32-bit folder and some maintenance cmdlets aren't available. The relaunch uses Sysnative, which reaches the 64-bit System32 from a 32-bit process. An environment variable marks the child, so that a child that is somehow still 32-bit fails instead of relaunching again. Returns 1 when the relaunch can't run.
-        .PARAMETER ScriptPath
-        Specifies the full path of this script.
-        .PARAMETER BoundParameters
-        Specifies this script's $PSBoundParameters.
-    #>
-    # Parameters
-    [CmdletBinding()]
-    [OutputType([Int32])]
-    Param (
-        [Parameter(Mandatory = $true)][AllowEmptyString()][String] $ScriptPath,
-        [Parameter(Mandatory = $true)][AllowEmptyCollection()][Hashtable] $BoundParameters
-    )
-    # Determine if this process is already a relaunch
-    If ([Environment]::GetEnvironmentVariable("OZO_WSD_RELAUNCHED", "Process") -eq "1") {
-        # Process is a relaunch and still 32-bit; log an error
-        Write-OZOLog -Message "Still running in 32-bit PowerShell after relaunching; run this script from 64-bit Windows PowerShell." -Level "Error"
-        # Return
-        return 1
-    }
-    # Determine if there is no script file to run again
-    If ([String]::IsNullOrEmpty($ScriptPath) -eq $true -or (Test-Path -LiteralPath $ScriptPath -PathType Leaf) -eq $false) {
-        # There is no script file; log an error
-        Write-OZOLog -Message "Running in 32-bit PowerShell on 64-bit Windows, and the script file can't be found to relaunch it; run it from 64-bit Windows PowerShell." -Level "Error"
-        # Return
-        return 1
-    }
-    # Set the path of 64-bit Windows PowerShell; Sysnative exists only for 32-bit processes, where it reaches the 64-bit System32
-    [String] $PowerShell = Join-Path -Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::Windows)) -ChildPath "Sysnative\WindowsPowerShell\v1.0\powershell.exe"
-    # Log the relaunch
-    Write-OZOLog -Message "Running in 32-bit PowerShell on 64-bit Windows; relaunching in 64-bit Windows PowerShell." -Level "Information"
-    # Mark the child as a relaunch; process scope only, and removed again afterwards
-    [Environment]::SetEnvironmentVariable("OZO_WSD_RELAUNCHED", "1", "Process")
-    # Try to run this script in 64-bit Windows PowerShell
-    Try {
-        [Int32] $ExitCode = Invoke-OZOProcess -FilePath $PowerShell -Arguments (Get-OZORelaunchArgument -ScriptPath $ScriptPath -BoundParameters $BoundParameters)
-        # Success
-    } Catch {
-        # Failure; log an error
-        Write-OZOLog -Message ("Unable to start " + $PowerShell + "; run this script from 64-bit Windows PowerShell. " + $_.Exception.Message) -Level "Error"
-        # Return
-        return 1
-    } Finally {
-        # Remove the relaunch mark
-        [Environment]::SetEnvironmentVariable("OZO_WSD_RELAUNCHED", $null, "Process")
-    }
-    # Log the child's exit code
-    Write-OZOLog -Message ("64-bit Windows PowerShell finished with exit code " + $ExitCode + ".") -Level "Information"
-    # Return
-    return $ExitCode
-}
-
 # Get-OZOSystemPath function
 Function Get-OZOSystemPath {
     <#
@@ -360,63 +180,6 @@ Function Get-OZOSystemDrive {
     Param ()
     # Return the root of the System32 folder without its backslash
     return ([System.IO.Path]::GetPathRoot([Environment]::SystemDirectory)).TrimEnd("\")
-}
-
-# Test-OZORegistryKey function
-Function Test-OZORegistryKey {
-    <#
-        .SYNOPSIS
-        Returns true when a registry key exists.
-        .PARAMETER Path
-        Specifies the key, such as HKLM:\SOFTWARE\Example.
-    #>
-    # Parameters
-    [CmdletBinding()]
-    [OutputType([Boolean])]
-    Param (
-        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String] $Path
-    )
-    # Return whether the key exists
-    return (Test-Path -LiteralPath $Path -PathType Container)
-}
-
-# Get-OZORegistryValue function
-Function Get-OZORegistryValue {
-    <#
-        .SYNOPSIS
-        Returns a registry value's data, or nothing when the key or the value doesn't exist.
-        .PARAMETER Path
-        Specifies the key, such as HKLM:\SOFTWARE\Example.
-        .PARAMETER Name
-        Specifies the value's name.
-    #>
-    # Parameters
-    [CmdletBinding()]
-    Param (
-        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String] $Path,
-        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String] $Name
-    )
-    # Determine if the key doesn't exist
-    If ((Test-Path -LiteralPath $Path -PathType Container) -eq $false) {
-        # Key doesn't exist; return nothing
-        return $null
-    }
-    # Return the value's data; GetValue returns $null for a value that doesn't exist, so no exception is needed
-    return (Get-Item -LiteralPath $Path -ErrorAction Stop).GetValue($Name)
-}
-
-# Get-OZOUpdateRebootRequired function
-Function Get-OZOUpdateRebootRequired {
-    <#
-        .SYNOPSIS
-        Returns whether the Windows Update Agent reports that a restart is needed to finish installing or removing updates. Throws when the agent can't be asked.
-    #>
-    # Parameters
-    [CmdletBinding()]
-    [OutputType([Boolean])]
-    Param ()
-    # Return the agent's RebootRequired property
-    return [Boolean](New-Object -ComObject "Microsoft.Update.SystemInfo").RebootRequired
 }
 
 # Test-OZODiskFreeSpace function
@@ -906,74 +669,6 @@ Function Test-OZOUpdateCatalog {
     }
 }
 
-# Test-OZOModuleSignature function
-Function Test-OZOModuleSignature {
-    <#
-        .SYNOPSIS
-        Checks the signature of every code file in a module folder, and returns one object per code file, link or missing required file.
-        .DESCRIPTION
-        A code file (.ps1, .psm1, .psd1, .ps1xml, .cdxml, .cat, .dll, .exe) passes only when its Authenticode signature is Valid, carries a timestamp and was made by a certificate whose thumbprint is in Thumbprint. A link or junction fails, and so does a required file that is missing. Other files (help and settings XML) aren't code that PowerShell loads, so they aren't checked.
-        .PARAMETER Path
-        Specifies the module's version folder.
-        .PARAMETER Thumbprint
-        Specifies the SHA1 thumbprints of the signing certificates to accept.
-        .PARAMETER RequiredFile
-        Specifies the names of the code files that must be in the folder.
-    #>
-    # Parameters
-    [CmdletBinding()]
-    [OutputType([PSCustomObject])]
-    Param (
-        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String] $Path,
-        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String[]] $Thumbprint,
-        [Parameter(Mandatory = $false)][AllowEmptyCollection()][String[]] $RequiredFile = @()
-    )
-    # Set the extensions of code files, which must be signed
-    $CodeExtensions = @(".ps1", ".psm1", ".psd1", ".ps1xml", ".cdxml", ".cat", ".dll", ".exe")
-    # Get everything in the folder, hidden items included
-    $Items = @(Get-ChildItem -LiteralPath $Path -Recurse -Force -ErrorAction Stop)
-    # Iterate over the items
-    ForEach ($Item in $Items) {
-        # Determine if the item is a link or junction
-        If ($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-            # Item is a link or junction; it fails
-            [PSCustomObject]@{ Result = "Fail"; Path = $Item.FullName; Detail = "Link or junction" }
-            Continue
-        }
-        # Determine if the item is a folder or not a code file
-        If ($Item.PSIsContainer -or $CodeExtensions -notcontains $Item.Extension.ToLowerInvariant()) {
-            # Folder or data file; nothing to check
-            Continue
-        }
-        # Get the file's signature and signer
-        $Signature = Get-AuthenticodeSignature -LiteralPath $Item.FullName
-        $Signer = Get-OZOPropertyValue -InputObject $Signature -Name "SignerCertificate"
-        [String] $SignerThumbprint = "none"
-        # Determine if there is a signer
-        If ($null -ne $Signer) {
-            # Signer exists; get its thumbprint
-            $SignerThumbprint = [String](Get-OZOPropertyValue -InputObject $Signer -Name "Thumbprint")
-        }
-        [Boolean] $Timestamped = ($null -ne (Get-OZOPropertyValue -InputObject $Signature -Name "TimeStamperCertificate"))
-        # Determine if the file is validly signed, timestamped and by an allowed certificate
-        If ([String](Get-OZOPropertyValue -InputObject $Signature -Name "Status") -eq "Valid" -and $Thumbprint -contains $SignerThumbprint -and $Timestamped -eq $true) {
-            # File passes
-            [PSCustomObject]@{ Result = "Pass"; Path = $Item.FullName; Detail = ("Signed by " + $SignerThumbprint) }
-        } Else {
-            # File fails; describe its signature
-            [PSCustomObject]@{ Result = "Fail"; Path = $Item.FullName; Detail = ("Status " + [String](Get-OZOPropertyValue -InputObject $Signature -Name "Status") + "; signer " + $SignerThumbprint + "; timestamped " + $Timestamped) }
-        }
-    }
-    # Iterate over the required files
-    ForEach ($Name in $RequiredFile) {
-        # Determine if the required file is missing
-        If ((Test-Path -LiteralPath (Join-Path -Path $Path -ChildPath $Name) -PathType Leaf) -eq $false) {
-            # File is missing; it fails
-            [PSCustomObject]@{ Result = "Fail"; Path = (Join-Path -Path $Path -ChildPath $Name); Detail = "Missing" }
-        }
-    }
-}
-
 # Get-OZOAllUsersModulePath function
 Function Get-OZOAllUsersModulePath {
     <#
@@ -986,34 +681,6 @@ Function Get-OZOAllUsersModulePath {
     Param ()
     # Return the all-users module folder
     return (Join-Path -Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)) -ChildPath "WindowsPowerShell\Modules")
-}
-
-# Get-OZOReparsePoint function
-Function Get-OZOReparsePoint {
-    <#
-        .SYNOPSIS
-        Returns the folder and each of its parents that is a link or junction (a reparse point), and throws when one of them can't be read.
-        .PARAMETER Path
-        Specifies the folder.
-    #>
-    # Parameters
-    [CmdletBinding()]
-    [OutputType([String])]
-    Param (
-        [Parameter(Mandatory = $true)][ValidateNotNullOrEmpty()][String] $Path
-    )
-    # Start with the folder itself; the parents come from the path's text, so a link along the way isn't followed
-    $Folder = New-Object -TypeName System.IO.DirectoryInfo -ArgumentList ([System.IO.Path]::GetFullPath($Path))
-    # Loop until past the root
-    While ($null -ne $Folder) {
-        # Determine if the folder is a link or junction; GetAttributes reads the link itself, and throws for a folder that doesn't exist
-        If (([System.IO.File]::GetAttributes($Folder.FullName) -band [System.IO.FileAttributes]::ReparsePoint) -eq [System.IO.FileAttributes]::ReparsePoint) {
-            # Folder is a link or junction; return it
-            $Folder.FullName.TrimEnd("\")
-        }
-        # Go up one folder
-        $Folder = $Folder.Parent
-    }
 }
 
 # Import-OZOPSWindowsUpdate function
@@ -1061,7 +728,7 @@ Function Import-OZOPSWindowsUpdate {
     }
     # Try to find links or junctions in the version folder's path
     Try {
-        $Links = @(Get-OZOReparsePoint -Path $Base)
+        $Links = @(Get-OZOReparsePoint -LiteralPath $Base -Ancestors)
         # Success
     } Catch {
         # Failure; return the reason
@@ -1221,48 +888,19 @@ Function Test-OZOPendingReboot {
     [CmdletBinding()]
     [OutputType([PSCustomObject])]
     Param ()
-    # Start with no signals
-    $Signals = [System.Collections.Generic.List[String]]::new()
-    # Determine if Component Based Servicing indicates a pending reboot
-    If ((Test-OZORegistryKey -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending") -eq $true) {
-        # Component Based Servicing indicates a pending reboot; add the signal
-        $Signals.Add("Component Based Servicing")
-    }
-    # Try to ask the Windows Update Agent whether a restart is needed
-    Try {
-        # Determine if the Windows Update Agent reports that a restart is needed
-        If ((Get-OZOUpdateRebootRequired) -eq $true) {
-            # Windows Update Agent reports a restart is needed; add the signal
-            $Signals.Add("Windows Update")
-        }
-    } Catch {
-        # Failure; fall back to the Windows Update registry key
-        Write-Verbose -Message ("Unable to ask the Windows Update Agent whether a restart is needed: " + $_.Exception.Message)
-        # Determine if the Windows Update key indicates a pending reboot
-        If ((Test-OZORegistryKey -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired") -eq $true) {
-            # Windows Update key indicates a pending reboot; add the signal
-            $Signals.Add("Windows Update")
-        }
-    }
-    # Get the active and the pending computer name
-    [String] $ActiveName = Get-OZORegistryValue -Path "HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName" -Name "ComputerName"
-    [String] $PendingName = Get-OZORegistryValue -Path "HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName" -Name "ComputerName"
-    # Determine if a computer rename is pending
-    If ([String]::IsNullOrEmpty($ActiveName) -eq $false -and [String]::IsNullOrEmpty($PendingName) -eq $false -and $ActiveName -ne $PendingName) {
-        # Computer rename is pending; add the signal
-        $Signals.Add("Computer rename")
-    }
-    # Determine if file operations are waiting for a restart; an empty value means none
-    If (@(Get-OZORegistryValue -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager" -Name "PendingFileRenameOperations" | Where-Object { [String]::IsNullOrEmpty($_) -eq $false }).Count -gt 0) {
+    # Get the signals from the OZO module; a script's -Verbose doesn't reach a module function by itself, so pass it on
+    $Pending = Get-OZOPendingReboot -Verbose:($VerbosePreference -eq [System.Management.Automation.ActionPreference]::Continue)
+    # Determine if file operations are waiting for a restart
+    If ($Pending.PendingFileRename -eq $true) {
         # File operations are waiting; log it, without counting it as a pending reboot
         Write-OZOLog -Message "Windows has file operations waiting for a restart (PendingFileRenameOperations). Ordinary installers leave these behind, so they aren't counted as a pending reboot." -Level "Information"
     }
     # Determine if a pending reboot was detected
-    If ($Signals.Count -gt 0) {
+    If ($Pending.RestartPending -eq $true) {
         # Pending reboot was detected; warn, naming the signals
-        Write-OZOLog -Message ("Detected a pending reboot: " + ($Signals -join ", ") + ".") -Level "Warning"
+        Write-OZOLog -Message ("Detected a pending reboot: " + (@($Pending.Signals) -join ", ") + ".") -Level "Warning"
         # Return
-        return (New-OZOTaskResult -Task "Pending reboot" -Status "Succeeded" -RestartNeeded $true -Signals $Signals.ToArray())
+        return (New-OZOTaskResult -Task "Pending reboot" -Status "Succeeded" -RestartNeeded $true -Signals @($Pending.Signals))
     }
     # Pending reboot wasn't detected; log it
     Write-OZOLog -Message "No pending reboot detected." -Level "Information"
@@ -1299,34 +937,6 @@ Function Restart-OZOComputer {
     }
     # Return
     return $true
-}
-
-# Test-OZOProcessScript function
-Function Test-OZOProcessScript {
-    <#
-        .SYNOPSIS
-        Returns true when this PowerShell process was started to run this script with -File, and not with -NoExit.
-        .PARAMETER ScriptPath
-        Specifies the full path of this script.
-        .PARAMETER CommandLineArgument
-        Specifies this process's command-line arguments. The default is [Environment]::GetCommandLineArgs().
-    #>
-    # Parameters
-    [CmdletBinding()]
-    [OutputType([Boolean])]
-    Param (
-        [Parameter(Mandatory = $true)][AllowEmptyString()][String] $ScriptPath,
-        [Parameter(Mandatory = $false)][AllowEmptyCollection()][String[]] $CommandLineArgument = [Environment]::GetCommandLineArgs()
-    )
-    # Determine if there is no script path
-    If ([String]::IsNullOrEmpty($ScriptPath) -eq $true) {
-        # No script path; return
-        return $false
-    }
-    # Get the first script named on the command line, which is the script that this process was started to run, if any
-    [String] $StartedScript = $CommandLineArgument | Where-Object { $_ -like "*.ps1" } | Select-Object -First 1
-    # Return whether it is this script and the process wasn't started with -NoExit
-    return ($StartedScript -match ('(^|[\\/])' + [Regex]::Escape((Split-Path -Path $ScriptPath -Leaf)) + '$') -and @($CommandLineArgument | Where-Object { $_ -match '^[-/]+noe' }).Count -eq 0)
 }
 
 # Invoke-OZOSupportDoctor function
@@ -1432,8 +1042,8 @@ Function Invoke-OZOSupportDoctor {
 Try {
     # Determine if this is 32-bit PowerShell on 64-bit Windows
     If ((Test-OZOWow64Process) -eq $true) {
-        # Process is 32-bit on 64-bit Windows; run again in 64-bit Windows PowerShell and pass on its exit code
-        $ExitCode = Invoke-OZO64BitRelaunch -ScriptPath $PSCommandPath -BoundParameters $PSBoundParameters
+        # Process is 32-bit on 64-bit Windows; run again in 64-bit Windows PowerShell, logging each message as it happens so the relaunch line comes before the child's own, and pass on its exit code
+        $ExitCode = (Invoke-OZO64BitRelaunch -ScriptPath $PSCommandPath -BoundParameters $PSBoundParameters -MarkerName "OZO_WSD_RELAUNCHED" -SwitchName "Reboot", "SkipNetworkAdapterReset" -MessageAction { Param ($Level, $Text) Write-OZOLog -Message $Text -Level $Level }).ExitCode
     } Else {
         # Process isn't 32-bit on 64-bit Windows; run the maintenance
         $ExitCode = Invoke-OZOSupportDoctor -Reboot $Reboot.IsPresent -SkipNetworkAdapterReset $SkipNetworkAdapterReset.IsPresent

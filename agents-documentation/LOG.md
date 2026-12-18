@@ -2,6 +2,50 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-17 (Contesta: pre-publication re-run of 1.1.1 at `5bc7c7d`; green)
+
+- Agents: Contesta. Code and tests not edited.
+- Official run, unelevated, the documented command from the repo root through Git Bash (`env -u PSModulePath powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Tests\Invoke-UnitTests.ps1'`): **198 passed on Windows PowerShell 5.1.26100.10248** (Pester 6.2.0, Windows 11 10.0.26300), exit 0, none skipped (W64a/b ran: 32-bit PowerShell present). Includes the two tests added after the audit (`2076d31`).
+- Refusal: F2 (PowerShell 7 refuses it) ran and passed; F3 checks the `#Requires` line statically. The suite has no child-process run against the installed OZO 1.9.1 and OZOFiles 1.2.0 (line 1 requires elevation, so an unelevated `-File` child stops there first); the module refusal was verified in the Phase 3 lab (Pshelly). Note only.
+
+## 2026-12-16 (Pshelly, consolidation Phase 3 lab run)
+
+1.1.1 (`f4b0a1c`) run from SysWOW64 as SYSTEM in a scheduled task on the OZO
+AD Lab client, with dev OZO 1.10.0 and OZOFiles 1.3.0 installed: modules
+resolved in both hosts; the relaunch ran the 64-bit child (Sysnative,
+`-ExecutionPolicy Bypass -NonInteractive -File ... -SkipNetworkAdapterReset`),
+which stopped at the designed "Please run this script in an interactive
+session." refusal; exit 1 came back through LastTaskResult. Before the install
+(OZO 1.9.1 and OZOFiles 1.2.0 only), PowerShell refused with
+ScriptRequiresMissingModules, exit 1. Found: 32-bit Windows PowerShell has its
+own LocalMachine execution policy (unset, so Restricted, on the client), so a
+32-bit start needs `-ExecutionPolicy`; README Notes updated (Commela). A full
+exit 0/3010 run through the relaunch can't happen as SYSTEM by design and
+wasn't run. Details: `claude/labs/ozo-ad-lab.md` in Orchestrator, "Consolidation
+Phase 3 lab run (2026-12-16, Pshelly)".
+
+## 2026-12-16 (Pshelly, consolidation Phase 2)
+
+1.1.1 on `development`: the local copies of nine functions replaced by OZO
+1.10.0 and OZOFiles 1.3.0 (`#Requires` minimums), README, SECURITY, CHANGELOG.
+Suite 197 pass on 5.1 (new XC1-XC3, PR7, PR8, F9); PSSA 0 on 5.1 and 7.6.
+v1.1.0 passes all but the 6 new XC tests; four mutants killed. Real 32-bit
+relaunch through the dev OZO on the workstation: 64-bit child, exit 3010.
+Not pushed: Contesta audits first; SYSTEM-context lab check is Phase 3.
+
+## 2026-12-13 (consultant, Gallery check)
+
+The human published 1.1.0. `-VerifyOnly`: Verified. Independent check: nupkg
+id/version right, dependency OZOLogger, signature Valid (Sectigo, timestamped),
+script equals `git archive` of v1.1.0 plus the signature block.
+
+## 2026-12-13 (consultant, merge-release)
+
+The human approved the release and D8. CHANGELOG date set to 2026-Dec-13;
+PR #2 squash-merged (`5bdb64d`); released v1.1.0:
+https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/releases/tag/v1.1.0
+`development` rebuilt from `main`. Next: the human publishes; consultant verifies.
+
 ## 2026-12-13 (consultant, handoff)
 
 Agents: consultant, Pshelly, Commela, Lawra, Contesta.
