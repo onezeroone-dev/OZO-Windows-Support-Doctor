@@ -1,5 +1,11 @@
 # Session log
 
+## 2026-12-18 (release v1.1.1, consolidation Phase 4)
+
+- Agents: consultant (merge-release; the human approved the draft).
+- Squash-merged `development` into `main` (PR #3, merge `b6b1cf0`); release v1.1.1: https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/releases/tag/v1.1.1. `development` rebuilt from `main`.
+- Next: the human publishes with OZO-Publish-PowerShell 2.0.2; the consultant verifies.
+
 Newest first. Use 3–6 lines per session.
 
 ## 2026-12-17 (Contesta: pre-publication re-run of 1.1.1 at `5bc7c7d`; green)

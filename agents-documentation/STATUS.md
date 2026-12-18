@@ -1,5 +1,9 @@
 # Status: resume here
 
+**Released: v1.1.1** (2026-12-18, PR #3, merge `b6b1cf0`, https://github.com/onezeroone-dev/OZO-Windows-Support-Doctor/releases/tag/v1.1.1),
+consolidation Phase 4. Not yet on the PowerShell Gallery when written: the
+human publishes with OZO-Publish-PowerShell 2.0.2, then the consultant verifies.
+
 Last handoff: 2026-12-13
 
 **1.1.1 in progress on `development` (2026-12-16, consolidation Phase 2,
