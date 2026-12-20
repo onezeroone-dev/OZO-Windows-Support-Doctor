@@ -112,4 +112,4 @@ Microsoft, PowerShell, Windows and Windows Update are trademarks of the Microsof
 ## Acknowledgements
 Special thanks to my employer, [Sonic Healthcare USA](https://sonichealthcareusa.com), who supports the growth of my PowerShell skillset and enables me to contribute portions of my work product to the PowerShell community.
 
-This project was developed with Claude (Anthropic) through Claude Code, working as a consultant alongside the agents Pshelly (PowerShell code review, the 1.1.0 rewrite, unit tests and lab testing), PaulBlart (security reviews), Linny (maintenance order, pending-restart signals and disk space thresholds), Contesta (test audit and mutation testing), Lawra (licensing review and security policy) and Commela (comments and documentation). The consultant and the agents are all Claude, run with different instructions. The maintainer, Andy Lievertz, directed and reviewed all of this work and remains responsible for it.
+The maintainer wrote version 1.0.0 of this script. Version 1.1.0 and later were developed with Claude (Anthropic) through Claude Code. The maintainer directed and reviewed that work and remains responsible for the whole script.
