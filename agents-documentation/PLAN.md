@@ -30,4 +30,4 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 
 | Plan file | Status | Notes |
 |---|---|---|
-| `plans/ozo-windows-support-doctor-onboarding-plan-1.md` | **Selected** | Written by Pshelly 2026-12-04; approved by the human 2026-12-12 (D3) |
+| `plans/ozo-windows-support-doctor-onboarding-plan-1.md` | Done 2026-12-13 | Written by Pshelly 2026-12-04; approved by the human 2026-12-12 (D3) |

@@ -1,6 +1,8 @@
 # OZO Windows Support Doctor: onboarding plan (variant 1)
 
-Status: Draft, written by Pshelly on 2026-12-04, awaiting the human's approval.
+Status: **Done** 2026-12-13. Approved 2026-12-12 (D3); v1.1.0 released (now v1.1.1); the lab run is in STATUS.md.
+
+Written by Pshelly on 2026-12-04.
 
 ## Scope
 
