@@ -196,6 +196,12 @@ From `Save-Module` into an empty temp folder, never imported, folder deleted
   still exits 1 and a pending restart 3010 with the real OZO 1.10.0 and
   OZOFiles 1.3.0 loaded by `#Requires`, so these modules don't trigger the
   lost-exit-code bug either (M59 stays equivalent); the guard stays.
+- XC1 reads the expected OZO and OZOFiles versions from the development
+  manifests and the minimums from the script's own `#Requires`, so it needs
+  no edit when either module is released; only a change to the script's
+  `#Requires` changes what the refusal tests expect (Pshelly, 2026-12-22; the
+  exact pins `OZO 1\.10\.0` and `OZOFiles 1\.3\.0` broke when OZO 1.11.0 and
+  OZOFiles 1.4.0 were released).
 
 - `Tests/Unit/File.Tests.ps1`: static AST checks (requirements, version,
   strict mode, encoding, help, no WMI, no `$env:SystemRoot`, no

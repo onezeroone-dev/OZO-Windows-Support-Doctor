@@ -10,6 +10,11 @@ BeforeAll {
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestSupport.ps1")
     $script:Target = $script:OZOScriptPath
     If ([String]::IsNullOrEmpty($ScriptPath) -eq $false) { $script:Target = $ScriptPath }
+    # Read each development module's version from its manifest, so the tests follow its releases, and the minimum the script's #Requires asks for, which that version must meet
+    $script:DevModuleVersion = @{}
+    $script:RequiredModuleMinimum = @{}
+    ForEach ($Manifest in $script:OZODevModuleManifest) { $script:DevModuleVersion[[System.IO.Path]::GetFileNameWithoutExtension($Manifest)] = [Version](Import-PowerShellDataFile -LiteralPath $Manifest).ModuleVersion }
+    ForEach ($Module in (Get-OZOScriptAst -Path $script:Target).ScriptRequirements.RequiredModules) { $script:RequiredModuleMinimum[$Module.Name] = $Module.Version }
     $script:Copy = New-OZOSandboxCopy -Path $script:Target -Stub $script:OZOStub
     $script:PowerShell32 = Join-Path -Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::SystemX86)) -ChildPath "WindowsPowerShell\v1.0\powershell.exe"
 
@@ -51,10 +56,15 @@ Describe "Module prerequisites and exit codes under #Requires (1.1.1)" {
         $script:GuardFound = $Text.Contains('$Host.SetShouldExit($ExitCode)')
         [System.IO.File]::WriteAllText($script:Unguarded, $Text.Replace('$Host.SetShouldExit($ExitCode)', '# guard removed by the test'), [System.Text.Encoding]::ASCII)
     }
-    It "XC1 loads the development OZO 1.10.0 and OZOFiles 1.3.0 through #Requires, never another copy" {
+    It "XC1 loads the development OZO and OZOFiles through #Requires, never another copy" {
+        # The development copies meet the minimums the script's #Requires asks for
+        ForEach ($ModuleName in @("OZO", "OZOFiles")) {
+            $script:RequiredModuleMinimum[$ModuleName] | Should -Not -BeNullOrEmpty -Because ("the script's #Requires names " + $ModuleName + " with a minimum version")
+            $script:DevModuleVersion[$ModuleName] | Should -BeGreaterOrEqual $script:RequiredModuleMinimum[$ModuleName]
+        }
         $Run = Invoke-OZOSut
-        $Run.Out | Should -Match ("(?m)^STUB MODULE OZO 1\.10\.0 " + [Regex]::Escape((Join-Path -Path $script:OZODevModuleRoot[0] -ChildPath "OZO")) + "\s*$")
-        $Run.Out | Should -Match ("(?m)^STUB MODULE OZOFiles 1\.3\.0 " + [Regex]::Escape((Join-Path -Path $script:OZODevModuleRoot[1] -ChildPath "OZOFiles")) + "\s*$")
+        $Run.Out | Should -Match ("(?m)^STUB MODULE OZO " + [Regex]::Escape([String]$script:DevModuleVersion["OZO"]) + " " + [Regex]::Escape((Join-Path -Path $script:OZODevModuleRoot[0] -ChildPath "OZO")) + "\s*$")
+        $Run.Out | Should -Match ("(?m)^STUB MODULE OZOFiles " + [Regex]::Escape([String]$script:DevModuleVersion["OZOFiles"]) + " " + [Regex]::Escape((Join-Path -Path $script:OZODevModuleRoot[1] -ChildPath "OZOFiles")) + "\s*$")
         $Run.Code | Should -Be 0
     }
     It "XC2 a failed task still exits 1, and a pending restart 3010, with the guard in place (<Case>)" -ForEach @(
@@ -63,7 +73,7 @@ Describe "Module prerequisites and exit codes under #Requires (1.1.1)" {
         @{ Case = "restart pending"; Machine = @{ WuReboot = "yes" }; Expected = 3010 }
     ) {
         $Run = Invoke-OZOSut -Machine $Machine
-        $Run.Out | Should -Match "(?m)^STUB MODULE OZOFiles 1\.3\.0 "
+        $Run.Out | Should -Match ("(?m)^STUB MODULE OZOFiles " + [Regex]::Escape([String]$script:DevModuleVersion["OZOFiles"]) + " ")
         $Run.Code | Should -Be $Expected
     }
     It "XC3 without the SetShouldExit guard, a failure still exits 1 and a pending restart 3010: OZO and OZOFiles don't trigger the lost exit code (<Case>)" -ForEach @(
@@ -72,7 +82,7 @@ Describe "Module prerequisites and exit codes under #Requires (1.1.1)" {
     ) {
         $script:GuardFound | Should -BeTrue -Because "the test removes the guard line, so it must be there to remove"
         $Run = Invoke-OZOChild -Copy $script:Unguarded -Machine $Machine
-        $Run.Out | Should -Match "(?m)^STUB MODULE OZOFiles 1\.3\.0 "
+        $Run.Out | Should -Match ("(?m)^STUB MODULE OZOFiles " + [Regex]::Escape([String]$script:DevModuleVersion["OZOFiles"]) + " ")
         $Run.Code | Should -Be $Expected
     }
 }
